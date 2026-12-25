@@ -1,40 +1,22 @@
 {
-  "world_id": "nave-aurora-01",
-  "name": "Nave Aurora · Sector 7",
-  "theme": "spaceship",
-  "grid": { "width": 12, "height": 10 },
+  "world_id": "aldea-sakura-01",
+  "name": "Aldea Sakura · EDEM",
+  "theme": "village",
+  "grid": { "width": 22, "height": 13 },
   "palette": {
-    "sky_day": "#081426",
-    "sky_sunset": "#1c1230",
-    "sky_night": "#03060f",
-    "floor_a": "#212e42",
-    "floor_b": "#1a2536",
-    "grid_line": "rgba(56,189,248,0.11)",
-    "accent": "#38bdf8"
+    "sky_day": "#5f9e3d",
+    "sky_sunset": "#4a2335",
+    "sky_night": "#0f172a",
+    "floor_a": "#5f9e3d",
+    "floor_b": "#559136",
+    "grid_line": "rgba(255,255,255,0.05)",
+    "accent": "#fb7185"
   },
-  "zones": [
-    { "id": "eat",     "name": "Cantina",         "x": 1, "y": 1, "w": 3, "h": 3, "color": "#1d3d4f", "prop": "table",   "icon": "🍱" },
-    { "id": "sleep",   "name": "Cápsulas",        "x": 8, "y": 1, "w": 3, "h": 3, "color": "#1f2e54", "prop": "pod",     "icon": "🛏️" },
-    { "id": "trade",   "name": "Bazar Galáctico", "x": 1, "y": 6, "w": 3, "h": 3, "color": "#3d3326", "prop": "market",  "icon": "💱" },
-    { "id": "workout", "name": "Gravedad 2×",     "x": 8, "y": 6, "w": 3, "h": 3, "color": "#33254d", "prop": "gym",     "icon": "🏋️" },
-    { "id": "chat",    "name": "Puente / Core",   "x": 4, "y": 4, "w": 4, "h": 2, "color": "#16354d", "prop": "reactor", "icon": "⚡" }
-  ],
+  "zones": [],
   "npcs": [
-    {
-      "id": "npc_1", "name": "Nova", "role": "Capitana", "color": "#38bdf8", "x": 5.5, "y": 4.5,
-      "look": { "skin": "#f0c4a0", "hair": "#c2410c", "hair_style": "bob", "accessory": "visor", "height": 1.03, "build": 0.94 }
-    },
-    {
-      "id": "npc_2", "name": "Kael", "role": "Mercader", "color": "#f59e0b", "x": 2.2, "y": 7.0,
-      "look": { "skin": "#c98f65", "hair": "#1f2937", "hair_style": "short", "accessory": "goggles", "height": 1.08, "build": 1.14 }
-    },
-    {
-      "id": "npc_3", "name": "Lyra", "role": "Ingeniera", "color": "#c084fc", "x": 9.2, "y": 7.0,
-      "look": { "skin": "#8c5838", "hair": "#0f172a", "hair_style": "ponytail", "accessory": "headset", "height": 1.0, "build": 0.92 }
-    },
-    {
-      "id": "npc_4", "name": "Orion", "role": "Cocinero", "color": "#fb7185", "x": 2.4, "y": 2.2,
-      "look": { "skin": "#f5d0b5", "hair": "#cbd5e1", "hair_style": "beard", "accessory": "apron", "height": 0.98, "build": 1.1 }
-    }
+    { "id": "npc_1", "name": "Kenji", "role": "Samurái",     "color": "#38bdf8", "x": 0.45, "y": 0.48 },
+    { "id": "npc_2", "name": "Sora",  "role": "Exploradora", "color": "#60a5fa", "x": 0.34, "y": 0.62 },
+    { "id": "npc_3", "name": "Mori",  "role": "Mercader",    "color": "#4ade80", "x": 0.66, "y": 0.56 },
+    { "id": "npc_4", "name": "Akane", "role": "Cocinera",    "color": "#fb7185", "x": 0.52, "y": 0.44 }
   ]
 }

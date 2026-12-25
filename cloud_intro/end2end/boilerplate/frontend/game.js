@@ -1,532 +1,473 @@
 (() => {
-  const mount = document.getElementById('sceneMount');
-  const labelLayer = document.getElementById('labelLayer');
+  const canvas = document.getElementById('worldCanvas');
+  const ctx = canvas.getContext('2d');
 
-  // ==================== THREE.JS SCENE ====================
-  const scene = new THREE.Scene();
-  scene.background = new THREE.Color(0x040914);
-  scene.fog = new THREE.FogExp2(0x040914, 0.011);
+  // Native 16-bit pixel-art virtual resolution (22 x 13 tiles @ 16px)
+  const TILE = 16;
+  const MAP_W = 22;
+  const MAP_H = 13;
+  const VW = MAP_W * TILE; // 352
+  const VH = MAP_H * TILE; // 208
 
-  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 220);
-  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.setSize(window.innerWidth, window.innerHeight);
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.18;
-  mount.appendChild(renderer.domElement);
+  const buf = document.createElement('canvas');
+  buf.width = VW;
+  buf.height = VH;
+  const bctx = buf.getContext('2d');
+  bctx.imageSmoothingEnabled = false;
 
-  // Orbit state (lightweight, offline, zero extra CDN plugins)
-  let camYaw = 0.0;
-  let camPitch = 0.86;
-  let camDist = 28.5;
-  let dragging = false;
-  let dragMoved = false;
-  let lastX = 0, lastY = 0;
-
-  function updateCamera() {
-    const targetX = window.innerWidth > 900 ? 2.4 : 0;
-    const x = targetX + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
-    const y = Math.sin(camPitch) * camDist;
-    const z = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
-    camera.position.set(x, y, z);
-    camera.lookAt(targetX, 0.5, 0);
+  // Load real CC0 pixel-art assets (Pixel-Boy Ninja Adventure)
+  function loadImg(src) {
+    const img = new Image();
+    img.src = src;
+    return img;
   }
-  updateCamera();
-
-  mount.addEventListener('pointerdown', e => {
-    dragging = true;
-    dragMoved = false;
-    lastX = e.clientX;
-    lastY = e.clientY;
-  });
-  window.addEventListener('pointermove', e => {
-    if (!dragging) return;
-    const dx = e.clientX - lastX;
-    const dy = e.clientY - lastY;
-    if (Math.hypot(dx, dy) > 3) dragMoved = true;
-    camYaw -= dx * 0.0065;
-    camPitch = Math.max(0.42, Math.min(1.28, camPitch + dy * 0.006));
-    lastX = e.clientX;
-    lastY = e.clientY;
-    updateCamera();
-  });
-  window.addEventListener('pointerup', () => { dragging = false; });
-  mount.addEventListener('wheel', e => {
-    e.preventDefault();
-    camDist = Math.max(15, Math.min(46, camDist + e.deltaY * 0.02));
-    updateCamera();
-  }, { passive: false });
-
-  document.getElementById('btnCam').onclick = () => {
-    camYaw = 0.0; camPitch = 0.86; camDist = 28.5;
-    updateCamera();
+  const IMG = {
+    village: loadImg('/static/assets/tiles/village.png'),
+    floor: loadImg('/static/assets/tiles/floor.png'),
+    waterAnim: loadImg('/static/assets/tiles/water_anim.png'),
+    shadow: loadImg('/static/assets/chars/shadow.png'),
+    samuraiBlue: loadImg('/static/assets/chars/samurai_blue.png'),
+    ninjaBlue: loadImg('/static/assets/chars/ninja_blue.png'),
+    samuraiGreen: loadImg('/static/assets/chars/samurai_green.png'),
+    pig: loadImg('/static/assets/chars/pig.png'),
+    crate: loadImg('/static/assets/props/crate.png'),
+    pot: loadImg('/static/assets/props/pot.png'),
+    grass: loadImg('/static/assets/props/grass.png'),
+    petal: loadImg('/static/assets/props/petal.png'),
   };
 
-  window.addEventListener('resize', () => {
-    camera.aspect = window.innerWidth / window.innerHeight;
-    camera.updateProjectionMatrix();
-    renderer.setSize(window.innerWidth, window.innerHeight);
-    updateCamera();
-  });
+  // Exact spritesheet assignments per NPC id
+  const NPC_SPRITE_KEYS = ['samuraiBlue', 'ninjaBlue', 'samuraiGreen', 'samuraiBlue'];
 
-  // ==================== LIGHTS ====================
-  const hemiLight = new THREE.HemisphereLight(0x9bd2ff, 0x1e1b2e, 0.72);
-  scene.add(hemiLight);
+  // Hand-placed lush village scenery (Y-sorted with characters!)
+  const SCENERY = [
+    // Perimeter lush forest trees (village.png exact coords)
+    { type: 'img', img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: -0.4, ty: -0.4 },
+    { type: 'img', img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 19.3, ty: -0.3 },
+    { type: 'img', img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 3.1, ty: -0.2 },
+    { type: 'img', img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 17.6, ty: 0.1 },
+    { type: 'img', img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: -0.5, ty: 9.2 },
+    { type: 'img', img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 19.2, ty: 9.0 },
+    { type: 'img', img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 0.1, ty: 5.0 },
+    { type: 'img', img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 19.8, ty: 4.8 },
 
-  const keyLight = new THREE.DirectionalLight(0xeef6ff, 1.35);
-  keyLight.position.set(16, 26, 14);
-  keyLight.castShadow = true;
-  keyLight.shadow.mapSize.set(2048, 2048);
-  keyLight.shadow.camera.near = 4;
-  keyLight.shadow.camera.far = 70;
-  keyLight.shadow.camera.left = -20;
-  keyLight.shadow.camera.right = 20;
-  keyLight.shadow.camera.top = 18;
-  keyLight.shadow.camera.bottom = -18;
-  keyLight.shadow.bias = -0.0005;
-  scene.add(keyLight);
+    // Main Village Houses (mossy wooden dojo + house + shrine gate)
+    { type: 'img', img: 'village', sx: 192, sy: 112, sw: 64, sh: 80, tx: 4.6, ty: 0.2 },
+    { type: 'img', img: 'village', sx: 256, sy: 80, sw: 64, sh: 80, tx: 13.0, ty: 0.1 },
+    { type: 'img', img: 'village', sx: 176, sy: 0, sw: 48, sh: 48, tx: 9.5, ty: 1.0 },
 
-  const rimLight = new THREE.DirectionalLight(0x6366f1, 0.55);
-  rimLight.position.set(-18, 12, -16);
-  scene.add(rimLight);
+    // Stone Frog Shrine & pillars in central plaza
+    { type: 'img', img: 'village', sx: 144, sy: 80, sw: 32, sh: 32, tx: 10.0, ty: 5.2 },
+    { type: 'img', img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 8.6, ty: 4.0 },
+    { type: 'img', img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 12.4, ty: 4.0 },
 
-  const coreLight = new THREE.PointLight(0x38bdf8, 4.2, 16, 1.4);
-  coreLight.position.set(0, 2.8, 0);
-  scene.add(coreLight);
+    // Market stalls / bookshelves / crates / pots
+    { type: 'img', img: 'village', sx: 256, sy: 160, sw: 64, sh: 32, tx: 4.2, ty: 8.6 },
+    { type: 'img', img: 'crate', tx: 3.4, ty: 9.5 },
+    { type: 'img', img: 'crate', tx: 8.4, ty: 9.2 },
+    { type: 'img', img: 'pot', tx: 4.2, ty: 5.2 },
+    { type: 'img', img: 'pot', tx: 16.5, ty: 5.0 },
+    { type: 'img', img: 'pot', tx: 13.8, ty: 8.8 },
 
-  const cantinaLight = new THREE.PointLight(0xfbbf24, 3.0, 12, 1.4);
-  cantinaLight.position.set(-6.5, 3.2, -3.8);
-  scene.add(cantinaLight);
+    // Decorative bushes & grass tufts
+    { type: 'img', img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 3.4, ty: 4.4 },
+    { type: 'img', img: 'village', sx: 80, sy: 80, sw: 16, sh: 16, tx: 17.5, ty: 4.6 },
+    { type: 'img', img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 16.8, ty: 8.6 },
+    { type: 'img', img: 'grass', tx: 7.4, ty: 5.8 },
+    { type: 'img', img: 'grass', tx: 14.2, ty: 6.4 },
+    { type: 'img', img: 'grass', tx: 6.2, ty: 7.6 },
+    { type: 'img', img: 'grass', tx: 11.4, ty: 9.8 },
+    { type: 'img', img: 'grass', tx: 15.2, ty: 10.2 },
+  ];
 
-  const marketLight = new THREE.PointLight(0xf59e0b, 2.6, 11, 1.4);
-  marketLight.position.set(-6.5, 3.0, 4.0);
-  scene.add(marketLight);
+  // Cute wandering village pig!
+  const pig = { x: 11.2, y: 8.2, tx: 12.6, ty: 8.4, facing: 1, timer: 2.0, phase: 0 };
 
-  const alertLight = new THREE.PointLight(0xef4444, 0, 26, 1.2);
-  alertLight.position.set(0, 5.5, 0);
-  scene.add(alertLight);
+  // Drifting sakura petals
+  const petals = Array.from({ length: 24 }, () => ({
+    x: Math.random() * VW,
+    y: Math.random() * VH,
+    vx: 6 + Math.random() * 10,
+    vy: 8 + Math.random() * 12,
+    frame: Math.floor(Math.random() * 6),
+    a: 0.7 + Math.random() * 0.3,
+  }));
 
-  // ==================== WORLD HELPERS ====================
-  let worldBuilt = false;
-  let worldTheme = 'spaceship';
-  let animObjects = { rings: [], thrusters: [], pods: [], embers: null, planet: null };
-  let npcMeshes = {};
-  let labelEls = {};
+  // Conflict/ruins embers
+  const embers = [];
+
   let snapshot = null;
+  let smoothNpcs = {};
+  let ripples = [];
   let lightModes = ['auto', 'day', 'sunset', 'night'];
   let lightIdx = 0;
+  let lastW = 0, lastH = 0;
+  let lastMs = performance.now();
 
-  function normToWorld(nx, ny) {
-    // Map backend normalized 0.18..0.80 x, 0.20..0.78 y -> 3D floor (-10..10 x, -6..6 z)
+  function resize() {
+    lastW = window.innerWidth;
+    lastH = window.innerHeight;
+    canvas.width = lastW;
+    canvas.height = lastH;
+    ctx.imageSmoothingEnabled = false;
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  function getLightingMode() {
+    const m = lightModes[lightIdx];
+    if (m !== 'auto') return m;
+    const h = new Date().getHours();
+    if (h >= 8 && h < 18) return 'day';
+    if (h >= 18 && h < 21) return 'sunset';
+    return 'night';
+  }
+
+  function normToBuf(nx, ny) {
+    // Map backend normalized 0.18..0.80 x, 0.20..0.78 y -> walkable village clearing (x: 3..18.5, y: 4.3..10.8)
+    const tx = 3.0 + ((nx - 0.18) / 0.62) * 15.2;
+    const ty = 4.3 + ((ny - 0.20) / 0.58) * 6.4;
     return {
-      x: ((nx - 0.5) / 0.62) * 19.0,
-      z: ((ny - 0.5) / 0.58) * 11.4,
+      x: Math.max(2.6, Math.min(18.8, tx)) * TILE,
+      y: Math.max(4.0, Math.min(11.1, ty)) * TILE,
     };
   }
 
-  function makeBox(w, h, d, color, opts = {}) {
-    const mat = new THREE.MeshStandardMaterial({
-      color,
-      roughness: opts.roughness ?? 0.55,
-      metalness: opts.metalness ?? 0.25,
-      emissive: opts.emissive ?? 0x000000,
-      emissiveIntensity: opts.emissiveIntensity ?? 0,
-      transparent: opts.transparent ?? false,
-      opacity: opts.opacity ?? 1,
-    });
-    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
-    m.castShadow = opts.castShadow ?? true;
-    m.receiveShadow = opts.receiveShadow ?? true;
-    return m;
+  function getScreenRect() {
+    const sidePad = lastW > 900 ? 276 : 0;
+    const availW = lastW - sidePad;
+    const availH = lastH;
+    const scale = Math.max(availW / VW, availH / VH);
+    const dw = VW * scale;
+    const dh = VH * scale;
+    const dx = (availW - dw) * 0.5;
+    const dy = (availH - dh) * 0.5;
+    return { x: dx, y: dy, w: dw, h: dh, scale };
   }
 
-  function buildBackdrop(isSpace) {
-    // Starfield
-    const count = 900;
-    const pos = new Float32Array(count * 3);
-    const cols = new Float32Array(count * 3);
-    const palette = [new THREE.Color(0xe0f2fe), new THREE.Color(0xfef3c7), new THREE.Color(0xc4b5fd), new THREE.Color(0x7dd3fc)];
-    for (let i = 0; i < count; i++) {
-      const r = 42 + Math.random() * 68;
-      const th = Math.random() * Math.PI * 2;
-      const ph = Math.acos(2 * Math.random() - 1);
-      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
-      pos[i * 3 + 1] = r * Math.cos(ph);
-      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
-      const c = palette[i % palette.length];
-      cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
-    }
-    const sg = new THREE.BufferGeometry();
-    sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
-    sg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
-    scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.36, vertexColors: true, transparent: true, opacity: isSpace ? 0.92 : 0.45 })));
+  function drawGround(t) {
+    // Lush RPG grass base painted with subtle pixel variation
+    bctx.fillStyle = '#5f9e3d';
+    bctx.fillRect(0, 0, VW, VH);
 
-    if (isSpace) {
-      // Distant ringed planet
-      const pg = new THREE.Group();
-      pg.position.set(-22, 7.5, -24);
-      const planet = new THREE.Mesh(
-        new THREE.SphereGeometry(5.2, 32, 32),
-        new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.65, metalness: 0.1, emissive: 0x0c4a6e, emissiveIntensity: 0.45 })
-      );
-      pg.add(planet);
-      const ring = new THREE.Mesh(
-        new THREE.RingGeometry(6.6, 9.6, 48),
-        new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide, transparent: true, opacity: 0.36 })
-      );
-      ring.rotation.x = Math.PI * 0.42;
-      ring.rotation.y = 0.28;
-      pg.add(ring);
-      scene.add(pg);
-      animObjects.planet = pg;
+    for (let y = 0; y < MAP_H; y++) {
+      for (let x = 0; x < MAP_W; x++) {
+        // Checkered organic meadow variation
+        const n = (x * 13 + y * 29) % 7;
+        if (n === 0 || n === 3) {
+          bctx.fillStyle = '#559136';
+          bctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        } else if (n === 5) {
+          bctx.fillStyle = '#68a845';
+          bctx.fillRect(x * TILE, y * TILE, TILE, TILE);
+        }
+        // Subtle pixel wildflower dots
+        if ((x * 7 + y * 11) % 19 === 0 && (y < 4 || y > 9)) {
+          bctx.fillStyle = (x + y) % 2 === 0 ? '#fef08a' : '#fbcfe8';
+          bctx.fillRect(x * TILE + 5, y * TILE + 6, 2, 2);
+          bctx.fillStyle = '#fef9c3';
+          bctx.fillRect(x * TILE + 11, y * TILE + 11, 2, 2);
+        }
+      }
     }
 
-    // Conflict/ruins floating embers pool
-    const ec = 140;
-    const epos = new Float32Array(ec * 3);
-    for (let i = 0; i < ec; i++) {
-      epos[i * 3] = (Math.random() - 0.5) * 24;
-      epos[i * 3 + 1] = Math.random() * 8;
-      epos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+    // Warm dirt village crossroads & central plaza
+    bctx.fillStyle = '#b98b5b';
+    bctx.fillRect(3 * TILE, 5.6 * TILE, 16 * TILE, 1.9 * TILE); // main horizontal road
+    bctx.fillRect(9.8 * TILE, 3.2 * TILE, 2.4 * TILE, 8.2 * TILE); // vertical shrine road
+    bctx.fillStyle = '#c89b6a';
+    bctx.beginPath();
+    bctx.roundRect(8.4 * TILE, 4.6 * TILE, 5.2 * TILE, 3.6 * TILE, 10);
+    bctx.fill();
+
+    // Soft pixel dirt edge pebbles
+    bctx.fillStyle = '#9c7148';
+    for (let i = 0; i < 38; i++) {
+      const px = ((i * 53) % (VW - 64)) + 32;
+      const py = 5.6 * TILE + ((i * 19) % (2 * TILE - 4));
+      bctx.fillRect(px, py, 2, 2);
     }
-    const eg = new THREE.BufferGeometry();
-    eg.setAttribute('position', new THREE.BufferAttribute(epos, 3));
-    const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xf97316, size: 0.22, transparent: true, opacity: 0.0 }));
-    scene.add(embers);
-    animObjects.embers = embers;
+
+    // Stone stepping tiles in central plaza (from village.png)
+    if (IMG.village.complete && IMG.village.naturalWidth) {
+      bctx.drawImage(IMG.village, 96, 48, 48, 32, 9.2 * TILE, 6.9 * TILE, 48, 32);
+    }
+
+    // Animated golden shrine lotus lantern on both sides of bridge
+    if (IMG.waterAnim.complete && IMG.waterAnim.naturalWidth) {
+      const f = Math.floor(t * 4) % 4;
+      bctx.drawImage(IMG.waterAnim, f * 16, 0, 16, 16, 9.0 * TILE, 6.4 * TILE, 16, 16);
+      bctx.drawImage(IMG.waterAnim, f * 16, 0, 16, 16, 12.0 * TILE, 6.4 * TILE, 16, 16);
+    }
   }
 
-  function buildWorld(world) {
-    if (worldBuilt) return;
-    worldBuilt = true;
-    worldTheme = world.theme;
-    const isSpace = world.theme === 'spaceship';
-    buildBackdrop(isSpace);
-
-    // ==================== MAIN DECK HULL ====================
-    const hullColor = isSpace ? 0x162235 : 0x2d423e;
-    const trimColor = isSpace ? 0x38bdf8 : 0x2dd4bf;
-
-    const slab = makeBox(23.2, 1.3, 14.4, hullColor, { roughness: 0.42, metalness: 0.55 });
-    slab.position.set(0, -0.66, 0);
-    scene.add(slab);
-
-    // Glowing perimeter rail
-    const stripGeo = new THREE.BoxGeometry(23.45, 0.14, 14.65);
-    const strip = new THREE.Mesh(stripGeo, new THREE.MeshStandardMaterial({ color: trimColor, emissive: trimColor, emissiveIntensity: 0.9, roughness: 0.2 }));
-    strip.position.set(0, -0.35, 0);
-    scene.add(strip);
-
-    // Spaceship nose cone + side nacelles + pulsing thrusters
-    if (isSpace) {
-      const nose = makeBox(3.4, 1.15, 7.6, 0x1d2e47, { roughness: 0.35, metalness: 0.65 });
-      nose.position.set(12.2, -0.58, 0);
-      scene.add(nose);
-
-      // Cockpit panoramic glass dome
-      const dome = new THREE.Mesh(
-        new THREE.SphereGeometry(2.35, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
-        new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, metalness: 0.85, roughness: 0.08, emissive: 0x0284c7, emissiveIntensity: 0.35 })
-      );
-      dome.position.set(11.6, 0.05, 0);
-      scene.add(dome);
-
-      // Side wings
-      [-8.0, 8.0].forEach(wz => {
-        const wing = makeBox(11.0, 0.45, 2.2, 0x1e293b, { metalness: 0.7, roughness: 0.3 });
-        wing.position.set(-1.5, -0.55, wz);
-        scene.add(wing);
-      });
-
-      // Rear twin ion thrusters
-      [-3.8, 3.8].forEach(tz => {
-        const pod = new THREE.Mesh(
-          new THREE.CylinderGeometry(1.1, 1.35, 2.2, 20),
-          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.28 })
-        );
-        pod.rotation.z = Math.PI / 2;
-        pod.position.set(-12.3, -0.45, tz);
-        scene.add(pod);
-
-        const glow = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.82, 0.15, 3.2, 16),
-          new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.65 })
-        );
-        glow.rotation.z = Math.PI / 2;
-        glow.position.set(-14.6, -0.45, tz);
-        scene.add(glow);
-        animObjects.thrusters.push(glow);
-      });
+  function updatePig(dt) {
+    pig.timer -= dt;
+    const dx = pig.tx - pig.x;
+    const dy = pig.ty - pig.y;
+    const d = Math.hypot(dx, dy);
+    if (d > 0.06) {
+      pig.x += (dx / d) * dt * 1.1;
+      pig.y += (dy / d) * dt * 1.1;
+      pig.facing = dx >= 0 ? -1 : 1;
+      pig.phase += dt * 7;
+    } else if (pig.timer <= 0) {
+      pig.tx = 6 + Math.random() * 10;
+      pig.ty = 6 + Math.random() * 4.5;
+      pig.timer = 2.5 + Math.random() * 3.5;
     }
-
-    // Back cutaway walls with panoramic windows
-    const wallBack = makeBox(23.2, 3.0, 0.35, isSpace ? 0x1e2e47 : 0x3b4d49, { roughness: 0.5, metalness: 0.45 });
-    wallBack.position.set(0, 1.5, -7.05);
-    scene.add(wallBack);
-
-    [-7.0, 0.0, 7.0].forEach(wx => {
-      const win = makeBox(4.2, 1.5, 0.42, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.55, transparent: true, opacity: 0.35, castShadow: false });
-      win.position.set(wx, 1.75, -7.05);
-      scene.add(win);
-    });
-
-    // Subtle glowing floor corridor guide strips
-    const crossA = makeBox(21.8, 0.04, 0.18, trimColor, { emissive: trimColor, emissiveIntensity: 0.55, castShadow: false });
-    crossA.position.set(0, 0.01, 0);
-    scene.add(crossA);
-    const crossB = makeBox(0.18, 0.04, 13.0, trimColor, { emissive: trimColor, emissiveIntensity: 0.55, castShadow: false });
-    crossB.position.set(0, 0.01, 0);
-    scene.add(crossB);
-
-    // ==================== ROOM 1: CANTINA (Top-Left) ====================
-    const rCantina = makeBox(7.2, 0.06, 5.2, 0x3d2f24, { roughness: 0.75 });
-    rCantina.position.set(-6.8, 0.02, -3.7);
-    scene.add(rCantina);
-    // Dining table + chairs + counter + coffee maker
-    const table = makeBox(2.9, 0.75, 1.4, 0x854d2b, { roughness: 0.6 });
-    table.position.set(-6.8, 0.38, -3.1);
-    scene.add(table);
-    [[-7.8, -4.1], [-5.8, -4.1], [-7.8, -2.1], [-5.8, -2.1]].forEach(([cx, cz]) => {
-      const ch = makeBox(0.58, 0.5, 0.58, 0x475569);
-      ch.position.set(cx, 0.25, cz); scene.add(ch);
-    });
-    const counter = makeBox(4.2, 0.95, 0.9, 0x57453a);
-    counter.position.set(-6.8, 0.48, -5.5); scene.add(counter);
-    const coffee = makeBox(0.65, 0.6, 0.5, 0xe2e8f0, { metalness: 0.7, roughness: 0.2 });
-    coffee.position.set(-8.2, 1.25, -5.5); scene.add(coffee);
-
-    // ==================== ROOM 2: CRYO / CÁPSULAS (Top-Right) ====================
-    const rCryo = makeBox(7.2, 0.06, 5.2, 0x1a2847, { roughness: 0.5 });
-    rCryo.position.set(6.8, 0.02, -3.7);
-    scene.add(rCryo);
-    [4.6, 6.8, 9.0].forEach(px => {
-      const base = makeBox(1.55, 0.48, 2.8, 0x334155, { metalness: 0.6, roughness: 0.3 });
-      base.position.set(px, 0.24, -4.2); scene.add(base);
-      const pillow = makeBox(1.05, 0.22, 0.62, 0xe2e8f0, { roughness: 0.85 });
-      pillow.position.set(px, 0.55, -5.1); scene.add(pillow);
-      const glass = makeBox(1.42, 0.72, 2.4, 0x38bdf8, { transparent: true, opacity: 0.34, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.1, castShadow: false });
-      glass.position.set(px, 0.82, -4.2); scene.add(glass);
-      animObjects.pods.push(glass);
-    });
-
-    // ==================== ROOM 3: INVERNADERO (Mid-Left) ====================
-    const rGreen = makeBox(3.4, 0.08, 3.0, 0x133326, { roughness: 0.85 });
-    rGreen.position.set(-8.9, 0.03, 0.0); scene.add(rGreen);
-    [-0.75, 0.75].forEach(dz => {
-      const bed = makeBox(2.4, 0.45, 0.85, 0x452b1a);
-      bed.position.set(-8.9, 0.23, dz); scene.add(bed);
-      [-0.7, 0.0, 0.7].forEach(dx => {
-        const bush = new THREE.Mesh(
-          new THREE.DodecahedronGeometry(0.42, 0),
-          new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65, emissive: 0x14532d, emissiveIntensity: 0.35 })
-        );
-        bush.position.set(-8.9 + dx, 0.72, dz);
-        bush.castShadow = true;
-        scene.add(bush);
-      });
-    });
-
-    // ==================== ROOM 4: CENTRAL WARP CORE (Center) ====================
-    const ped = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.45, 0.38, 32), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 }));
-    ped.position.set(0, 0.19, 0); ped.receiveShadow = true; scene.add(ped);
-
-    const coreCol = new THREE.Mesh(
-      new THREE.CylinderGeometry(0.78, 0.78, 4.1, 24),
-      new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 1.5, transparent: true, opacity: 0.88 })
-    );
-    coreCol.position.set(0, 2.15, 0);
-    scene.add(coreCol);
-
-    const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.11, 16, 48), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.1, metalness: 0.8 }));
-    ringA.position.set(0, 2.1, 0);
-    scene.add(ringA);
-    const ringB = ringA.clone();
-    ringB.scale.set(0.84, 0.84, 0.84);
-    scene.add(ringB);
-    animObjects.rings.push(ringA, ringB);
-
-    // Command consoles flanking core
-    [-2.4, 2.4].forEach(cx => {
-      const desk = makeBox(1.5, 0.85, 0.7, 0x334155, { metalness: 0.6 });
-      desk.position.set(cx, 0.42, -1.9); scene.add(desk);
-      const scr = makeBox(1.2, 0.55, 0.08, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.9, castShadow: false });
-      scr.position.set(cx, 1.15, -2.1); scene.add(scr);
-    });
-
-    // ==================== ROOM 5: BAZAR GALÁCTICO (Bottom-Left) ====================
-    const rMarket = makeBox(7.2, 0.06, 5.2, 0x362a1e, { roughness: 0.7 });
-    rMarket.position.set(-6.8, 0.02, 3.7); scene.add(rMarket);
-    const stall = makeBox(3.4, 1.0, 1.1, 0x78350f, { roughness: 0.7 });
-    stall.position.set(-7.1, 0.5, 3.6); scene.add(stall);
-    // Striped awning
-    [-8.3, -7.5, -6.7, -5.9].forEach((ax, i) => {
-      const aw = makeBox(0.78, 0.14, 1.5, i % 2 === 0 ? 0xf59e0b : 0xfef3c7, { roughness: 0.6 });
-      aw.position.set(ax, 2.15, 3.6); aw.rotation.x = 0.22; scene.add(aw);
-    });
-    // Cargo crates
-    const crate1 = makeBox(0.95, 0.85, 0.95, 0x475569); crate1.position.set(-4.3, 0.42, 4.4); scene.add(crate1);
-    const crate2 = makeBox(0.8, 0.7, 0.8, 0x0284c7, { emissive: 0x0369a1, emissiveIntensity: 0.25 }); crate2.position.set(-4.2, 0.35, 3.2); scene.add(crate2);
-
-    // ==================== ROOM 6: GIMNASIO & TALLER (Bottom-Right) ====================
-    const rGym = makeBox(7.2, 0.06, 5.2, 0x261d3a, { roughness: 0.6 });
-    rGym.position.set(6.8, 0.02, 3.7); scene.add(rGym);
-    // Treadmill
-    const tm = makeBox(1.3, 0.28, 2.4, 0x0f172a); tm.position.set(4.8, 0.14, 3.6); scene.add(tm);
-    const tmBar = makeBox(1.25, 1.25, 0.25, 0x7e22ce, { emissive: 0x9333ea, emissiveIntensity: 0.35 }); tmBar.position.set(4.8, 0.65, 2.55); scene.add(tmBar);
-    // Barbell
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }));
-    bar.rotation.z = Math.PI / 2; bar.position.set(7.2, 0.42, 3.8); bar.castShadow = true; scene.add(bar);
-    [-1.0, 1.0].forEach(px => {
-      const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 20), new THREE.MeshStandardMaterial({ color: 0xa855f7, metalness: 0.4, roughness: 0.4 }));
-      pl.rotation.z = Math.PI / 2; pl.position.set(7.2 + px, 0.42, 3.8); scene.add(pl);
-    });
-    // Engineering workbench
-    const bench = makeBox(1.4, 0.9, 2.4, 0x334155); bench.position.set(9.3, 0.45, 3.7); scene.add(bench);
-    const holo = makeBox(0.12, 0.85, 1.5, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.85, castShadow: false }); holo.position.set(9.8, 1.35, 3.7); scene.add(holo);
   }
 
-  // ==================== ARTICULATED 3D FIGURINES ====================
-  function createNpcMesh(npc) {
-    const look = npc.look || {};
-    const group = new THREE.Group();
-    const hScale = look.height || 1.0;
-    const bScale = look.build || 1.0;
-    const skin = new THREE.Color(look.skin || '#f1c7a4');
-    const hair = new THREE.Color(look.hair || '#2d1c12');
-    const outfit = new THREE.Color(npc.color || '#38bdf8');
-    const hairStyle = look.hair_style || 'short';
-    const acc = look.accessory || '';
+  function drawNpcSprite(npc, idx, t, dt) {
+    const sm = smoothNpcs[npc.npc_id] || (() => {
+      const p = normToBuf(npc.x, npc.y);
+      return { x: p.x, y: p.y, dir: 0, phase: Math.random() * 4, moving: false };
+    })();
+    const tgt = normToBuf(npc.x, npc.y);
+    const k = 1 - Math.exp(-9.0 * dt);
+    const prevX = sm.x, prevY = sm.y;
+    sm.x += (tgt.x - sm.x) * k;
+    sm.y += (tgt.y - sm.y) * k;
+    const vx = (sm.x - prevX) / dt;
+    const vy = (sm.y - prevY) / dt;
+    const spd = Math.hypot(vx, vy);
+    sm.moving = spd > 3.5 || Boolean(npc.moving);
 
-    // Legs
-    const legGeo = new THREE.CylinderGeometry(0.13 * bScale, 0.12 * bScale, 0.62, 12);
-    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
-    const legL = new THREE.Mesh(legGeo, legMat);
-    legL.position.set(-0.18 * bScale, 0.31, 0); legL.castShadow = true;
-    const legR = legL.clone();
-    legR.position.x = 0.18 * bScale;
-    group.add(legL, legR);
+    if (spd > 2.2) {
+      if (Math.abs(vx) > Math.abs(vy)) sm.dir = vx < 0 ? 2 : 3; // 2=left, 3=right
+      else sm.dir = vy < 0 ? 1 : 0; // 1=up, 0=down
+    }
+    if (sm.moving) sm.phase += dt * 8.5;
+    smoothNpcs[npc.npc_id] = sm;
 
-    // Torso
-    const body = new THREE.Mesh(
-      new THREE.CapsuleGeometry(0.32 * bScale, 0.56, 8, 16),
-      new THREE.MeshStandardMaterial({ color: outfit, roughness: 0.42, metalness: 0.22 })
-    );
-    body.position.y = 0.92; body.castShadow = true;
-    group.add(body);
+    const sprKey = NPC_SPRITE_KEYS[idx % NPC_SPRITE_KEYS.length];
+    const spr = IMG[sprKey];
+    const attacking = npc.current_action === 'attack' || npc.hit_flash > 0;
+    const row = attacking ? 4 : (sm.moving ? (Math.floor(sm.phase) % 4) : 0);
+    const col = sm.dir;
 
-    // Belt
-    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * bScale, 0.34 * bScale, 0.1, 16), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
-    belt.position.y = 0.72; group.add(belt);
+    const drawX = Math.round(sm.x - 8);
+    const drawY = Math.round(sm.y - 14);
 
-    if (acc === 'apron') {
-      const apron = makeBox(0.46 * bScale, 0.52, 0.12, 0xf8fafc, { roughness: 0.85 });
-      apron.position.set(0, 0.82, 0.29 * bScale); group.add(apron);
+    // Real pixel contact shadow
+    if (IMG.shadow.complete && IMG.shadow.naturalWidth) {
+      bctx.drawImage(IMG.shadow, Math.round(sm.x - 6), Math.round(sm.y - 2), 12, 6);
     }
 
-    // Arms
-    const armGeo = new THREE.CapsuleGeometry(0.11, 0.42, 6, 10);
-    const armMat = new THREE.MeshStandardMaterial({ color: outfit, roughness: 0.45 });
-    const armL = new THREE.Mesh(armGeo, armMat);
-    armL.position.set(-0.42 * bScale, 1.0, 0); armL.castShadow = true;
-    const armR = armL.clone();
-    armR.position.x = 0.42 * bScale;
-    group.add(armL, armR);
-
-    // Head
-    const head = new THREE.Mesh(
-      new THREE.SphereGeometry(0.36, 20, 20),
-      new THREE.MeshStandardMaterial({ color: skin, roughness: 0.65 })
-    );
-    head.position.y = 1.62; head.castShadow = true;
-    group.add(head);
-
-    // Hair / Hat
-    const hMat = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.75 });
-    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.385, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hMat);
-    hairTop.position.y = 1.67; group.add(hairTop);
-
-    if (hairStyle === 'ponytail') {
-      const pt = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.34, 6, 10), hMat);
-      pt.position.set(0, 1.56, -0.36); pt.rotation.x = 0.35; group.add(pt);
-    } else if (hairStyle === 'bun') {
-      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), hMat);
-      bun.position.set(0, 2.02, -0.14); group.add(bun);
-    } else if (hairStyle === 'chef') {
-      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.38, 14), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
-      hat.position.y = 2.06; group.add(hat);
+    if (spr.complete && spr.naturalWidth) {
+      bctx.save();
+      if (npc.hit_flash > 0 && Math.floor(t * 16) % 2 === 0) {
+        bctx.filter = 'brightness(1.8) saturate(2) hue-rotate(-30deg)';
+      } else if (idx === 3) {
+        // Distinguish 4th villager with warm crimson cloak hue
+        bctx.filter = 'hue-rotate(155deg) saturate(1.15)';
+      }
+      bctx.drawImage(spr, col * 16, row * 16, 16, 16, drawX, drawY, 16, 16);
+      bctx.restore();
     }
 
-    // Accessories (visor / goggles / headset)
-    if (acc === 'visor') {
-      const vis = makeBox(0.54, 0.17, 0.22, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.85, roughness: 0.1, metalness: 0.8 });
-      vis.position.set(0, 1.64, 0.28); group.add(vis);
-    } else if (acc === 'goggles') {
-      const band = makeBox(0.58, 0.12, 0.2, 0x334155);
-      band.position.set(0, 1.79, 0.25); group.add(band);
-      [-0.14, 0.14].forEach(gx => {
-        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 }));
-        lens.position.set(gx, 1.79, 0.34); group.add(lens);
-      });
-    } else if (acc === 'headset') {
-      const mic = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 }));
-      mic.position.set(-0.36, 1.62, 0.04); group.add(mic);
-    }
-
-    // Eyes
-    if (acc !== 'visor') {
-      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
-      [-0.12, 0.12].forEach(ex => {
-        const e = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), eyeMat);
-        e.position.set(ex, 1.63, 0.33); group.add(e);
-      });
-    }
-
-    // Hit / click indicator ring
-    const ring = new THREE.Mesh(
-      new THREE.RingGeometry(0.52, 0.68, 24),
-      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 })
-    );
-    ring.rotation.x = -Math.PI / 2;
-    ring.position.y = 0.06;
-    group.add(ring);
-
-    group.scale.setScalar(hScale);
-    group.userData = { npcId: npc.npc_id, legL, legR, armL, armR, body, ring, phase: Math.random() * 6, yaw: 0 };
-    group.traverse(ch => { ch.userData.npcId = npc.npc_id; });
-    scene.add(group);
-    return group;
+    return sm;
   }
 
-  // ==================== RAYCASTER CLICK ====================
-  const raycaster = new THREE.Raycaster();
-  const pointer = new THREE.Vector2();
-  mount.addEventListener('pointerup', e => {
-    if (dragMoved || !snapshot) return;
-    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
-    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
-    raycaster.setFromCamera(pointer, camera);
-    const meshes = Object.values(npcMeshes);
-    const hits = raycaster.intersectObjects(meshes, true);
-    if (hits.length) {
-      const id = hits[0].object.userData.npcId;
-      if (id) interact(id);
+  function drawAtmosphereAndParticles(t, dt, state) {
+    // Drifting sakura cherry blossom petals (teamLab mood)
+    const showPetals = state.phase !== 'ruins';
+    if (showPetals && IMG.petal.complete && IMG.petal.naturalWidth) {
+      petals.forEach(pt => {
+        pt.x += pt.vx * dt;
+        pt.y += pt.vy * dt + Math.sin(t * 2 + pt.x * 0.1) * 4 * dt;
+        if (pt.x > VW + 10) pt.x = -8;
+        if (pt.y > VH + 10) pt.y = -8;
+        const f = Math.floor(t * 4 + pt.frame) % 6;
+        bctx.globalAlpha = pt.a * 0.85;
+        bctx.drawImage(IMG.petal, f * 12, 0, 12, 7, Math.round(pt.x), Math.round(pt.y), 9, 5);
+      });
+      bctx.globalAlpha = 1;
     }
-  });
 
-  // ==================== HUD & SYNC ====================
-  async function interact(npcId) {
+    // Conflict / ruins embers & ash
+    if (state.phase === 'conflict' || state.phase === 'ruins') {
+      if (Math.random() < 0.35) {
+        embers.push({
+          x: Math.random() * VW,
+          y: VH + 4,
+          vy: -14 - Math.random() * 18,
+          vx: (Math.random() - 0.5) * 8,
+          col: state.phase === 'ruins' ? '#d6d3d1' : '#fb923c',
+        });
+      }
+    }
+    for (let i = embers.length - 1; i >= 0; i--) {
+      const e = embers[i];
+      e.x += e.vx * dt; e.y += e.vy * dt;
+      if (e.y < -6) { embers.splice(i, 1); continue; }
+      bctx.fillStyle = e.col;
+      bctx.fillRect(Math.round(e.x), Math.round(e.y), 2, 2);
+    }
+
+    // Time-of-day / irreversible phase tint overlay
+    const lm = getLightingMode();
+    if (state.phase === 'conflict') {
+      const a = 0.18 + 0.1 * Math.sin(t * 8);
+      bctx.fillStyle = `rgba(185, 28, 28, ${a})`;
+      bctx.fillRect(0, 0, VW, VH);
+    } else if (state.phase === 'ruins') {
+      bctx.fillStyle = 'rgba(28, 25, 23, 0.45)';
+      bctx.fillRect(0, 0, VW, VH);
+    } else if (state.phase === 'tense') {
+      bctx.fillStyle = 'rgba(217, 119, 6, 0.14)';
+      bctx.fillRect(0, 0, VW, VH);
+    } else if (lm === 'sunset') {
+      bctx.fillStyle = 'rgba(234, 88, 12, 0.18)';
+      bctx.fillRect(0, 0, VW, VH);
+    } else if (lm === 'night') {
+      bctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
+      bctx.fillRect(0, 0, VW, VH);
+    }
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    const dt = Math.min(0.06, Math.max(0.008, (now - lastMs) * 0.001));
+    lastMs = now;
+    const t = now * 0.001;
+    if (!snapshot) return;
+
+    updatePig(dt);
+    drawGround(t);
+
+    // Collect Y-sorted renderables (scenery + pig + villagers)
+    const drawList = [];
+    SCENERY.forEach(sc => {
+      const img = IMG[sc.img];
+      if (!img || !img.complete || !img.naturalWidth) return;
+      const sh = sc.sh || img.naturalHeight;
+      drawList.push({
+        sortY: sc.ty * TILE + sh,
+        draw: () => {
+          if (sc.sw) bctx.drawImage(img, sc.sx, sc.sy, sc.sw, sc.sh, Math.round(sc.tx * TILE), Math.round(sc.ty * TILE), sc.sw, sc.sh);
+          else bctx.drawImage(img, Math.round(sc.tx * TILE), Math.round(sc.ty * TILE));
+        },
+      });
+    });
+
+    // Pig entity
+    drawList.push({
+      sortY: pig.y * TILE,
+      draw: () => {
+        if (!IMG.pig.complete || !IMG.pig.naturalWidth) return;
+        const f = Math.floor(pig.phase) % 2;
+        bctx.save();
+        bctx.translate(Math.round(pig.x * TILE), Math.round(pig.y * TILE - 12));
+        bctx.scale(pig.facing, 1);
+        bctx.drawImage(IMG.pig, f * 16, 0, 16, 16, -8, 0, 16, 16);
+        bctx.restore();
+      },
+    });
+
+    // Villagers
+    const projected = [];
+    snapshot.npcs.forEach((n, idx) => {
+      const sm = smoothNpcs[n.npc_id] || normToBuf(n.x, n.y);
+      drawList.push({
+        sortY: sm.y,
+        draw: () => {
+          const updated = drawNpcSprite(n, idx, t, dt);
+          projected.push({ n, sm: updated });
+        },
+      });
+    });
+
+    drawList.sort((a, b) => a.sortY - b.sortY);
+    drawList.forEach(item => item.draw());
+    drawAtmosphereAndParticles(t, dt, snapshot.state);
+
+    // Blit crisp pixel buffer to screen
+    const rect = getScreenRect();
+    ctx.fillStyle = '#0f172a';
+    ctx.fillRect(0, 0, lastW, lastH);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(buf, Math.round(rect.x), Math.round(rect.y), Math.round(rect.w), Math.round(rect.h));
+
+    // Crisp Retina UI overlays (name pills + real Spanish speech bubbles)
+    projected.forEach(({ n, sm }) => {
+      const sx = rect.x + sm.x * rect.scale;
+      const sy = rect.y + sm.y * rect.scale;
+      const headY = sy - 16 * rect.scale;
+
+      // Name pill
+      ctx.font = '800 11px -apple-system, sans-serif';
+      const nw = ctx.measureText(n.name).width + 12;
+      ctx.fillStyle = 'rgba(2,6,23,0.82)';
+      ctx.beginPath();
+      ctx.roundRect(sx - nw / 2, sy + 4, nw, 17, 7);
+      ctx.fill();
+      ctx.fillStyle = '#f8fafc';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(n.name, sx, sy + 13);
+
+      // Speech bubble or action emoji
+      if (n.speech_ticks > 0 && n.speech) {
+        ctx.font = '700 11.5px -apple-system, sans-serif';
+        const sw = ctx.measureText(n.speech).width + 16;
+        ctx.fillStyle = 'rgba(255,255,255,0.95)';
+        ctx.strokeStyle = 'rgba(15,23,42,0.4)';
+        ctx.lineWidth = 1.2;
+        ctx.beginPath();
+        ctx.roundRect(sx - sw / 2, headY - 26, sw, 22, 9);
+        ctx.fill();
+        ctx.stroke();
+        ctx.fillStyle = '#0f172a';
+        ctx.fillText(n.speech, sx, headY - 14.5);
+      } else if (n.bubble_ticks > 0 && n.bubble) {
+        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+        ctx.beginPath();
+        ctx.arc(sx, headY - 14, 12, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.font = '13px sans-serif';
+        ctx.fillText(n.bubble, sx, headY - 13);
+      }
+    });
+
+    // Click ripples
+    ripples = ripples.filter(r => r.a > 0.04);
+    ripples.forEach(r => {
+      ctx.strokeStyle = `rgba(248,113,113,${r.a})`;
+      ctx.lineWidth = 2.6;
+      ctx.beginPath();
+      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
+      ctx.stroke();
+      r.r += 2.6;
+      r.a *= 0.91;
+    });
+  }
+  requestAnimationFrame(frame);
+
+  async function interact(npcId, sx, sy) {
+    if (sx != null) ripples.push({ x: sx, y: sy, r: 8, a: 0.95 });
     try {
       const res = await fetch(`/api/npcs/${encodeURIComponent(npcId)}/interact`, { method: 'POST' });
       if (res.ok) updateHud(await res.json());
     } catch {}
   }
 
+  canvas.addEventListener('click', e => {
+    if (!snapshot) return;
+    const rect = getScreenRect();
+    let best = null, bestD = 42;
+    snapshot.npcs.forEach(n => {
+      const sm = smoothNpcs[n.npc_id] || normToBuf(n.x, n.y);
+      const sx = rect.x + sm.x * rect.scale;
+      const sy = rect.y + (sm.y - 8) * rect.scale;
+      const d = Math.hypot(e.clientX - sx, e.clientY - sy);
+      if (d < bestD) { bestD = d; best = { id: n.npc_id, x: sx, y: sy }; }
+    });
+    if (best) interact(best.id, best.x, best.y);
+  });
+
   function updateHud(data) {
     snapshot = data;
-    buildWorld(data.world);
-
     document.title = data.world.name;
     document.getElementById('worldName').textContent = data.world.name;
     document.getElementById('dayBadge').textContent = `Día ${data.state.day_count}`;
@@ -541,20 +482,6 @@
     document.getElementById('tensionFill').style.width = tens + '%';
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
-
-    data.npcs.forEach(n => {
-      if (!npcMeshes[n.npc_id]) {
-        npcMeshes[n.npc_id] = createNpcMesh(n);
-        const p = normToWorld(n.x, n.y);
-        npcMeshes[n.npc_id].position.set(p.x, 0, p.z);
-        const el = document.createElement('div');
-        el.className = 'npc-label-3d';
-        el.innerHTML = `<div class="npc-speech-3d" style="display:none"></div><div class="npc-emoji-3d" style="display:none"></div><div class="npc-tag-3d">${n.name}</div>`;
-        labelLayer.appendChild(el);
-        labelEls[n.npc_id] = el;
-      }
-      npcMeshes[n.npc_id].userData.data = n;
-    });
 
     document.getElementById('npcList').innerHTML = data.npcs.map(n => `
       <div class="npc-row" data-npc="${n.npc_id}">
@@ -593,139 +520,6 @@
     const res = await fetch('/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ speed: snapshot.state.speed >= 2 ? 1 : 2 }) });
     if (res.ok) updateHud(await res.json());
   };
-
-  // ==================== ANIMATION LOOP ====================
-  const tmpVec = new THREE.Vector3();
-  let lastMs = performance.now();
-  function animate(now) {
-    requestAnimationFrame(animate);
-    const dt = Math.min(0.06, Math.max(0.008, (now - lastMs) * 0.001));
-    lastMs = now;
-    const t = now * 0.001;
-
-    // Spin reactor rings
-    if (animObjects.rings.length === 2) {
-      animObjects.rings[0].rotation.x = t * 0.9;
-      animObjects.rings[0].rotation.y = t * 0.55;
-      animObjects.rings[1].rotation.x = -t * 0.7;
-      animObjects.rings[1].rotation.z = t * 0.85;
-    }
-    if (animObjects.planet) animObjects.planet.rotation.y = t * 0.04;
-    animObjects.thrusters.forEach((th, i) => {
-      const s = 0.85 + 0.25 * Math.sin(t * 14 + i * 2);
-      th.scale.set(1, s, 1);
-    });
-    animObjects.pods.forEach((p, i) => {
-      p.material.emissiveIntensity = 0.35 + 0.25 * Math.sin(t * 2 + i);
-    });
-
-    // Phase-driven teamLab atmosphere
-    if (snapshot) {
-      const ph = snapshot.state.phase;
-      const lm = lightModes[lightIdx] === 'auto' ? (new Date().getHours() >= 18 ? 'sunset' : 'day') : lightModes[lightIdx];
-      if (ph === 'conflict') {
-        alertLight.intensity = 4.0 + 3.5 * Math.sin(t * 10);
-        coreLight.color.setHex(0xef4444);
-        scene.background.setHex(0x1b070e);
-        animObjects.embers.material.opacity = 0.85;
-      } else if (ph === 'ruins') {
-        alertLight.intensity = 0.4;
-        hemiLight.intensity = 0.32;
-        scene.background.setHex(0x141212);
-        animObjects.embers.material.color.setHex(0xa8a29e);
-        animObjects.embers.material.opacity = 0.7;
-      } else if (ph === 'tense') {
-        alertLight.color.setHex(0xf59e0b);
-        alertLight.intensity = 1.6 + 1.2 * Math.sin(t * 4);
-        animObjects.embers.material.opacity = 0.0;
-      } else {
-        alertLight.intensity = 0;
-        coreLight.color.setHex(0x38bdf8);
-        hemiLight.intensity = lm === 'night' ? 0.48 : (lm === 'sunset' ? 0.65 : 0.82);
-        scene.background.setHex(lm === 'sunset' ? 0x160e24 : 0x040914);
-        animObjects.embers.material.opacity = 0.0;
-      }
-
-      if (animObjects.embers.material.opacity > 0.01) {
-        const arr = animObjects.embers.geometry.attributes.position.array;
-        for (let i = 0; i < arr.length; i += 3) {
-          arr[i + 1] += dt * 1.4;
-          if (arr[i + 1] > 8) arr[i + 1] = 0;
-        }
-        animObjects.embers.geometry.attributes.position.needsUpdate = true;
-      }
-    }
-
-    // Update NPC positions, walking animation, and projected crisp 2D labels
-    Object.values(npcMeshes).forEach(g => {
-      const n = g.userData.data;
-      if (!n) return;
-      const target = normToWorld(n.x, n.y);
-      const k = 1 - Math.exp(-8.5 * dt);
-      const dx = target.x - g.position.x;
-      const dz = target.z - g.position.z;
-      g.position.x += dx * k;
-      g.position.z += dz * k;
-      const spd = Math.hypot(dx, dz) / dt;
-      const moving = spd > 0.25 || Boolean(n.moving);
-
-      if (Math.hypot(dx, dz) > 0.02) {
-        const targetYaw = Math.atan2(dx, dz);
-        let diff = targetYaw - g.userData.yaw;
-        while (diff > Math.PI) diff -= Math.PI * 2;
-        while (diff < -Math.PI) diff += Math.PI * 2;
-        g.userData.yaw += diff * 0.18;
-        g.rotation.y = g.userData.yaw;
-      }
-
-      if (moving) {
-        g.userData.phase += dt * Math.min(13, 8 + spd * 1.4);
-        const sw = Math.sin(g.userData.phase) * 0.55;
-        g.userData.legL.rotation.x = sw;
-        g.userData.legR.rotation.x = -sw;
-        g.userData.armL.rotation.x = -sw * 0.85;
-        g.userData.armR.rotation.x = sw * 0.85;
-        g.position.y = Math.abs(Math.sin(g.userData.phase)) * 0.14;
-      } else {
-        g.userData.legL.rotation.x *= 0.85;
-        g.userData.legR.rotation.x *= 0.85;
-        g.userData.armL.rotation.x *= 0.85;
-        g.userData.armR.rotation.x *= 0.85;
-        g.position.y = Math.sin(t * 2.2 + g.userData.phase) * 0.04;
-      }
-
-      g.userData.ring.material.opacity = n.hit_flash > 0 ? 0.85 : 0.0;
-
-      // Project crisp HTML label above head
-      const el = labelEls[n.npc_id];
-      if (el) {
-        tmpVec.set(g.position.x, g.position.y + 2.35 * (n.look?.height || 1), g.position.z);
-        tmpVec.project(camera);
-        if (tmpVec.z < 1) {
-          el.style.display = 'flex';
-          el.style.left = ((tmpVec.x * 0.5 + 0.5) * window.innerWidth) + 'px';
-          el.style.top = ((-tmpVec.y * 0.5 + 0.5) * window.innerHeight) + 'px';
-          const sp = el.querySelector('.npc-speech-3d');
-          const em = el.querySelector('.npc-emoji-3d');
-          if (n.speech_ticks > 0 && n.speech) {
-            sp.style.display = 'block'; sp.textContent = n.speech;
-            em.style.display = 'none';
-          } else if (n.bubble_ticks > 0 && n.bubble) {
-            sp.style.display = 'none';
-            em.style.display = 'grid'; em.textContent = n.bubble;
-          } else {
-            sp.style.display = 'none';
-            em.style.display = 'none';
-          }
-        } else {
-          el.style.display = 'none';
-        }
-      }
-    });
-
-    renderer.render(scene, camera);
-  }
-  requestAnimationFrame(animate);
 
   function connect() {
     const dot = document.getElementById('connDot');

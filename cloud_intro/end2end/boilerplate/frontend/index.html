@@ -3,18 +3,17 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
-  <title>EDEM Virtual World</title>
+  <title>EDEM Virtual Village</title>
   <link rel="stylesheet" href="/static/style.css" />
 </head>
 <body>
-  <div id="sceneMount"></div>
-  <div id="labelLayer"></div>
+  <canvas id="worldCanvas"></canvas>
 
   <header class="hud-top">
     <div class="hud-title-box">
       <div class="hud-dot" id="connDot"></div>
       <div>
-        <h1 id="worldName">Cargando mundo…</h1>
+        <h1 id="worldName">Aldea Sakura</h1>
         <div class="hud-meta">
           <span id="phaseBadge" class="phase-badge calm">CALM</span>
           <span id="dayBadge">Día 1</span>
@@ -35,7 +34,6 @@
 
     <div class="hud-actions">
       <button class="hud-btn" id="btnLight" title="Cambiar luz">☀ Auto</button>
-      <button class="hud-btn" id="btnCam" title="Restaurar cámara">🎥 Vista</button>
       <button class="hud-btn" id="btnSpeed" title="Velocidad">1×</button>
       <button class="hud-btn" id="btnPause" title="Pausar / reanudar">⏸</button>
     </div>
@@ -52,10 +50,9 @@
       <div id="eventList" class="event-list"></div>
     </div>
 
-    <div class="side-hint">Arrastra para rotar · Rueda para zoom · Clic en NPC para interactuar.</div>
+    <div class="side-hint">Haz clic en un aldeano para interactuar (sube la tensión).</div>
   </aside>
 
-  <script src="/static/vendor/three.min.js"></script>
   <script src="/static/game.js"></script>
 </body>
 </html>

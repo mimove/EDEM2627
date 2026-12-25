@@ -17,19 +17,19 @@ La iteración creativa y las propuestas con IA son una fase posterior, abierta a
 
 ## Una aldea común para toda la clase
 
-El punto de partida del alumnado es el repositorio colaborativo [mimove/edem2627-aldea](https://github.com/mimove/edem2627-aldea): contiene la aldea completa, sus datos y el despliegue. Cada alumno crea un fork, la ejecuta, desarrolla su propuesta y abre una PR contra ese repositorio. El profesor revisa e integra las propuestas.
+El punto de partida del alumnado es el repositorio colaborativo [mimove/edem2627-aldea](https://github.com/mimove/edem2627-aldea): contiene la aldea completa, sus datos y el despliegue. Las prácticas no requieren entregas. Quien quiera compartir una mejora puede crear un fork y abrir una PR; el profesor revisa e integra las propuestas.
 
 La carpeta `boilerplate/` de este repositorio se conserva como copia técnica usada por `examples/aldea_valle/` para el ejemplo del profesor; no es una plantilla distinta que los alumnos deban completar.
 
 ## Arranque de la aldea común
 
 ```bash
-git clone https://github.com/TU_USUARIO/edem2627-aldea.git
+git clone https://github.com/mimove/edem2627-aldea.git
 cd edem2627-aldea
 docker compose up --build -d
 ```
 
-Sustituye `TU_USUARIO` por tu usuario de GitHub después de crear el fork. Abre `http://localhost:8000` y sigue la [práctica paso a paso](docs/01-aldea-postgresql.md). El repositorio colaborativo usa por defecto la base `edem_world`; el ejemplo local del profesor usa `edem_aldea`.
+Abre `http://localhost:8000` y sigue la [práctica paso a paso](docs/01-aldea-postgresql.md). El repositorio colaborativo usa por defecto la base `edem_world`; el ejemplo local del profesor usa `edem_aldea`.
 
 ## Configuración de la aldea (`world.json`)
 

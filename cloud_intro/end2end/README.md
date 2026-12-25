@@ -1,6 +1,6 @@
 # E2E · Aldea Virtual Autónoma (Pixel-Art RPG + PostgreSQL)
 
-Simulación 2D estilo **Age of Empires × Stardew Valley** con arquitectura completa **FastAPI + SSE + PostgreSQL 17 + Docker Compose**, diseñada para evolucionar durante todo el Máster en Big Data & Cloud de EDEM.
+Simulación 2D estilo con arquitectura completa **FastAPI + SSE + PostgreSQL 17 + Docker Compose**, diseñada para evolucionar durante todo el Modulo Cloud Almacenamiento de EDEM.
 
 - **4 aldeanos autónomos** talan madera en el bosque, cruzan el puente del río para picar mineral en la cantera, cultivan el huerto, hornean y comen pan, duermen por la noche, comercian en el mercado y suben de nivel en 5 habilidades.
 - **Progresión visual en 7 hitos:** la aldea arranca con **1 sola casa junto al río** y va levantando con andamios reales el **Huerto**, **Pozo de piedra**, **Mercado**, **Posada Roja**, **Molino de Viento** (aspas giratorias), **Forja + Molino de Agua + Faroles nocturnos** y **Torre Cloud IoT**.

@@ -32,7 +32,7 @@ FRONTEND_DIR = ROOT / "frontend"
 INIT_SQL_PATH = ROOT / "init.sql"
 WORLD_CONFIG_PATH = Path(os.environ.get("WORLD_CONFIG", str(ROOT / "world.json")))
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.7"))
+TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.15"))
 
 ACTION_EMOJI = {
     "eat": "🍎",
@@ -126,6 +126,9 @@ class WorldStore:
                 "y": float(raw["y"]),
                 "target_x": float(raw["x"]),
                 "target_y": float(raw["y"]),
+                "dir_x": 0.0,
+                "dir_y": 0.0,
+                "moving": False,
                 "current_action": "idle",
                 "action_ticks": 0,
                 "bubble": "✨",
@@ -432,42 +435,56 @@ class WorldStore:
             if self.tick_count % 90 == 0:
                 self.day_count += 1
 
-            # Decay needs slowly
+            # Decay needs slowly (scaled to 0.15s tick)
+            dt_scale = TICK_SECONDS / 0.7
             for n in self.npcs.values():
-                n["hunger"] = clamp(n["hunger"] + 0.55 * self.speed)
-                n["energy"] = clamp(n["energy"] - 0.35 * self.speed)
+                n["hunger"] = clamp(n["hunger"] + 0.55 * self.speed * dt_scale)
+                n["energy"] = clamp(n["energy"] - 0.35 * self.speed * dt_scale)
                 if self.phase in ("conflict", "ruins"):
-                    n["mood"] = clamp(n["mood"] - 0.6 * self.speed)
-                if n["bubble_ticks"] > 0:
+                    n["mood"] = clamp(n["mood"] - 0.6 * self.speed * dt_scale)
+                if n["bubble_ticks"] > 0 and self.tick_count % 5 == 0:
                     n["bubble_ticks"] -= 1
-                if n["hit_flash"] > 0:
+                if n["hit_flash"] > 0 and self.tick_count % 4 == 0:
                     n["hit_flash"] -= 1
 
-                # Move smoothly toward target
+                # Move smoothly toward target in tiny increments
                 dx = n["target_x"] - n["x"]
                 dy = n["target_y"] - n["y"]
                 dist = (dx * dx + dy * dy) ** 0.5
-                step_len = 0.38 * self.speed
+                step_len = 0.095 * self.speed
                 if dist > step_len:
-                    n["x"] += (dx / dist) * step_len
-                    n["y"] += (dy / dist) * step_len
+                    nx = dx / dist
+                    ny = dy / dist
+                    n["x"] += nx * step_len
+                    n["y"] += ny * step_len
+                    n["dir_x"] = round(nx, 3)
+                    n["dir_y"] = round(ny, 3)
+                    n["moving"] = True
                 else:
                     n["x"], n["y"] = n["target_x"], n["target_y"]
+                    n["moving"] = False
                     if n["action_ticks"] > 0:
                         n["action_ticks"] -= 1
                     else:
-                        act = self._choose_action(n)
-                        if act == "attack":
-                            others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-                            if others:
-                                t = random.choice(others)
-                                n["target_x"], n["target_y"] = t["x"], t["y"]
+                        # Mix real room actions with free roaming around the ship/village
+                        if random.random() < 0.32:
+                            n["target_x"] = round(random.uniform(1.0, self.grid_w - 1.0), 2)
+                            n["target_y"] = round(random.uniform(1.0, self.grid_h - 1.0), 2)
+                            n["current_action"] = "idle"
+                            n["action_ticks"] = random.randint(4, 10)
                         else:
-                            n["target_x"], n["target_y"] = self._zone_center(act)
-                        self._execute_action(n, act)
-                        n["action_ticks"] = random.randint(3, 6)
+                            act = self._choose_action(n)
+                            if act == "attack":
+                                others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
+                                if others:
+                                    t = random.choice(others)
+                                    n["target_x"], n["target_y"] = t["x"], t["y"]
+                            else:
+                                n["target_x"], n["target_y"] = self._zone_center(act)
+                            self._execute_action(n, act)
+                            n["action_ticks"] = random.randint(14, 28)
 
-            if self.tick_count % 4 == 0:
+            if self.tick_count % 20 == 0:
                 self._persist_state()
             await self._broadcast()
 

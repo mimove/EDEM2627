@@ -26,7 +26,7 @@ services:
     environment:
       DATABASE_URL: postgresql://${POSTGRES_USER:-edem}:${POSTGRES_PASSWORD:-edem_dev_pass}@db:5432/${POSTGRES_DB:-edem_nave}
       WORLD_CONFIG: /app/world.json
-      TICK_SECONDS: "0.7"
+      TICK_SECONDS: "0.15"
     ports:
       - "8000:8000"
     volumes:

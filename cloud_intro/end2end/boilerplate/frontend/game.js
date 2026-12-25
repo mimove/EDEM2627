@@ -498,10 +498,21 @@
   }
 
   // ==================== ARTICULATED CHARACTER SPRITES ====================
-  function drawNpc(npc, m, t) {
-    const sm = smoothNpcs[npc.npc_id] || { x: npc.x, y: npc.y };
-    sm.x += (npc.x - sm.x) * 0.16;
-    sm.y += (npc.y - sm.y) * 0.16;
+  let lastFrameMs = performance.now();
+
+  function drawNpc(npc, m, t, dt) {
+    const sm = smoothNpcs[npc.npc_id] || { x: npc.x, y: npc.y, vx: 0, vy: 0, facing: 1, phase: Math.random() * 6 };
+    const k = 1 - Math.exp(-8.5 * Math.max(0.008, Math.min(0.08, dt)));
+    const prevX = sm.x, prevY = sm.y;
+    sm.x += (npc.x - sm.x) * k;
+    sm.y += (npc.y - sm.y) * k;
+    const vx = (sm.x - prevX) / Math.max(0.008, dt);
+    const vy = (sm.y - prevY) / Math.max(0.008, dt);
+    const spd = Math.hypot(vx, vy);
+    const isoVx = (vx - vy);
+    if (Math.abs(isoVx) > 0.08) sm.facing = isoVx >= 0 ? 1 : -1;
+    const moving = spd > 0.06 || Boolean(npc.moving);
+    if (moving) sm.phase += dt * Math.min(12, 6 + spd * 4);
     smoothNpcs[npc.npc_id] = sm;
 
     const look = lookById[npc.npc_id] || npc.look || {};
@@ -513,12 +524,27 @@
     const bScale = look.build || 1.0;
 
     const pos = toIso(sm.x, sm.y, m);
-    const moving = Math.hypot(npc.target_x - sm.x, npc.target_y - sm.y) > 0.08;
-    const stride = moving ? Math.sin(t * 11 + pos.x * 0.05) * 4.5 : 0;
-    const bob = moving ? Math.abs(Math.sin(t * 11 + pos.x * 0.05)) * 3.5 : Math.sin(t * 2.5 + npc.npc_id.length) * 1.4;
+    const legSwing = moving ? Math.sin(sm.phase) * 5.2 : 0;
+    const legLiftA = moving ? Math.max(0, -Math.cos(sm.phase)) * 3.0 : 0;
+    const legLiftB = moving ? Math.max(0, Math.cos(sm.phase)) * 3.0 : 0;
+    const armSwing = moving ? -legSwing * 0.95 : Math.sin(t * 2.0 + npc.npc_id.length) * 0.8;
+    const bob = moving ? Math.abs(Math.sin(sm.phase)) * 2.8 : Math.sin(t * 2.4 + npc.npc_id.length) * 1.1;
     const s = Math.max(0.78, m.tileW / 58) * hScale;
     const w = s * bScale;
     const isSpace = snapshot.world.theme === 'spaceship';
+
+    // Tiny subtle footstep puff while walking
+    if (moving && Math.random() < 0.08) {
+      particles.push({
+        x: pos.x + (Math.random() - 0.5) * 6,
+        y: pos.y + 3,
+        vy: -0.25,
+        vx: (Math.random() - 0.5) * 0.2,
+        r: 1.8 + Math.random() * 1.2,
+        a: 0.35,
+        col: isSpace ? '#94a3b8' : '#d6d3d1',
+      });
+    }
 
     ctx.save();
     // Contact shadow
@@ -536,131 +562,141 @@
       ctx.stroke();
     }
 
-    // Legs / boots
+    // Flip horizontally to face walking direction (keep text/bubble upright below!)
+    ctx.save();
+    ctx.translate(pos.x, pos.y);
+    ctx.scale(sm.facing, 1);
+
+    // Legs / boots with alternating stride + lift
     ctx.fillStyle = isSpace ? '#1e293b' : '#334155';
     ctx.beginPath();
-    ctx.roundRect(pos.x - 6.5 * w, pos.y - 9 * s + stride * 0.4, 5.2 * w, 10.5 * s, 2.5 * s);
-    ctx.roundRect(pos.x + 1.3 * w, pos.y - 9 * s - stride * 0.4, 5.2 * w, 10.5 * s, 2.5 * s);
+    ctx.roundRect(-5.8 * w + legSwing * 0.55, -10.5 * s - legLiftA, 5.2 * w, 12 * s, 2.5 * s);
+    ctx.roundRect(0.6 * w - legSwing * 0.55, -10.5 * s - legLiftB, 5.2 * w, 12 * s, 2.5 * s);
     ctx.fill();
 
-    // Arms swinging
+    // Back arm
     ctx.fillStyle = npc.hit_flash > 0 ? '#ef4444' : npc.color;
     ctx.beginPath();
-    ctx.roundRect(pos.x - 13 * w, pos.y - 25 * s - bob - stride * 0.45, 4.5 * w, 13 * s, 2.5 * s);
-    ctx.roundRect(pos.x + 8.5 * w, pos.y - 25 * s - bob + stride * 0.45, 4.5 * w, 13 * s, 2.5 * s);
+    ctx.roundRect(-12.5 * w - armSwing * 0.4, -25.5 * s - bob, 4.4 * w, 13 * s, 2.2 * s);
     ctx.fill();
 
     // Torso / spacesuit or tunic
     ctx.fillStyle = npc.hit_flash > 0 ? '#ef4444' : npc.color;
     ctx.beginPath();
-    ctx.roundRect(pos.x - 9.5 * w, pos.y - 27 * s - bob, 19 * w, 19 * s, 6 * s);
+    ctx.roundRect(-9.5 * w, -27 * s - bob, 19 * w, 19 * s, 6 * s);
+    ctx.fill();
+
+    // Front arm
+    ctx.fillStyle = npc.hit_flash > 0 ? '#ef4444' : npc.color;
+    ctx.beginPath();
+    ctx.roundRect(8.2 * w + armSwing * 0.4, -25.5 * s - bob, 4.4 * w, 13 * s, 2.2 * s);
     ctx.fill();
 
     // Belt / suit chest badge
     ctx.fillStyle = '#0f172a';
-    ctx.fillRect(pos.x - 9 * w, pos.y - 14 * s - bob, 18 * w, 3 * s);
+    ctx.fillRect(-9 * w, -14 * s - bob, 18 * w, 3 * s);
     if (acc === 'apron') {
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.roundRect(pos.x - 6.5 * w, pos.y - 22 * s - bob, 13 * w, 13.5 * s, 2 * s);
+      ctx.roundRect(-6.5 * w, -22 * s - bob, 13 * w, 13.5 * s, 2 * s);
       ctx.fill();
     } else if (acc === 'scarf') {
       ctx.fillStyle = '#fb7185';
       ctx.beginPath();
-      ctx.roundRect(pos.x - 8 * w, pos.y - 28 * s - bob, 16 * w, 4.5 * s, 2 * s);
+      ctx.roundRect(-8 * w, -28 * s - bob, 16 * w, 4.5 * s, 2 * s);
       ctx.fill();
     } else if (isSpace) {
       ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(pos.x - 3 * w, pos.y - 23 * s - bob, 6 * w, 4 * s);
+      ctx.fillRect(-2.5 * w, -23 * s - bob, 6 * w, 4 * s);
     }
 
     // Back hair / ponytail
     if (hairStyle === 'ponytail') {
       ctx.fillStyle = hair;
       ctx.beginPath();
-      ctx.ellipse(pos.x + 9 * s, pos.y - 34 * s - bob, 4 * s, 7.5 * s, 0.35, 0, Math.PI * 2);
+      ctx.ellipse(-9.5 * s, -34 * s - bob, 4 * s, 7.5 * s, -0.35 + (moving ? Math.sin(sm.phase) * 0.12 : 0), 0, Math.PI * 2);
       ctx.fill();
     }
 
     // Head
-    const hy = pos.y - 36.5 * s - bob;
+    const hy = -36.5 * s - bob;
     ctx.fillStyle = skin;
     ctx.beginPath();
-    ctx.arc(pos.x, hy, 10 * s, 0, Math.PI * 2);
+    ctx.arc(0, hy, 10 * s, 0, Math.PI * 2);
     ctx.fill();
 
     // Hair styles
     ctx.fillStyle = hair;
     if (hairStyle === 'bob') {
       ctx.beginPath();
-      ctx.arc(pos.x, hy - 2 * s, 10.6 * s, Math.PI * 0.9, Math.PI * 2.1);
+      ctx.arc(0, hy - 2 * s, 10.6 * s, Math.PI * 0.9, Math.PI * 2.1);
       ctx.fill();
-      ctx.fillRect(pos.x - 10.5 * s, hy - 2 * s, 3.6 * s, 8 * s);
-      ctx.fillRect(pos.x + 6.9 * s, hy - 2 * s, 3.6 * s, 8 * s);
+      ctx.fillRect(-10.5 * s, hy - 2 * s, 3.6 * s, 8 * s);
+      ctx.fillRect(6.9 * s, hy - 2 * s, 3.6 * s, 8 * s);
     } else if (hairStyle === 'bun') {
       ctx.beginPath();
-      ctx.arc(pos.x, hy - 3 * s, 10.2 * s, Math.PI, Math.PI * 2);
+      ctx.arc(0, hy - 3 * s, 10.2 * s, Math.PI, Math.PI * 2);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(pos.x, hy - 12.5 * s, 4.6 * s, 0, Math.PI * 2);
+      ctx.arc(-2 * s, hy - 12.5 * s, 4.6 * s, 0, Math.PI * 2);
       ctx.fill();
     } else if (hairStyle === 'cap') {
       ctx.fillStyle = '#b45309';
       ctx.beginPath();
-      ctx.arc(pos.x, hy - 3 * s, 10.4 * s, Math.PI, Math.PI * 2);
+      ctx.arc(0, hy - 3 * s, 10.4 * s, Math.PI, Math.PI * 2);
       ctx.fill();
-      ctx.fillRect(pos.x - 2 * s, hy - 5.5 * s, 13 * s, 3 * s);
+      ctx.fillRect(-1 * s, hy - 5.5 * s, 13 * s, 3 * s);
     } else if (hairStyle === 'chef') {
       ctx.fillStyle = '#f8fafc';
       ctx.beginPath();
-      ctx.roundRect(pos.x - 7.5 * s, hy - 14 * s, 15 * s, 8 * s, 3 * s);
+      ctx.roundRect(-7.5 * s, hy - 14 * s, 15 * s, 8 * s, 3 * s);
       ctx.fill();
       ctx.beginPath();
-      ctx.arc(pos.x - 4 * s, hy - 15 * s, 4.2 * s, 0, Math.PI * 2);
-      ctx.arc(pos.x + 4 * s, hy - 15 * s, 4.2 * s, 0, Math.PI * 2);
+      ctx.arc(-4 * s, hy - 15 * s, 4.2 * s, 0, Math.PI * 2);
+      ctx.arc(4 * s, hy - 15 * s, 4.2 * s, 0, Math.PI * 2);
       ctx.fill();
     } else {
       ctx.beginPath();
-      ctx.arc(pos.x, hy - 3.2 * s, 10.2 * s, Math.PI, Math.PI * 2);
+      ctx.arc(0, hy - 3.2 * s, 10.2 * s, Math.PI, Math.PI * 2);
       ctx.fill();
     }
 
     if (hairStyle === 'beard') {
       ctx.fillStyle = hair;
       ctx.beginPath();
-      ctx.arc(pos.x, hy + 4.5 * s, 6.2 * s, 0, Math.PI);
+      ctx.arc(1.5 * s, hy + 4.5 * s, 6.2 * s, 0, Math.PI);
       ctx.fill();
     }
 
     // Accessories (visor / goggles / headset / headband)
     if (acc === 'visor') {
-      ctx.fillStyle = 'rgba(14,165,233,0.75)';
+      ctx.fillStyle = 'rgba(14,165,233,0.78)';
       ctx.beginPath();
-      ctx.roundRect(pos.x - 7.5 * s, hy - 3 * s, 15 * s, 4.8 * s, 2.2 * s);
+      ctx.roundRect(-5.5 * s, hy - 3 * s, 14.5 * s, 4.8 * s, 2.2 * s);
       ctx.fill();
     } else if (acc === 'goggles') {
       ctx.fillStyle = '#334155';
-      ctx.fillRect(pos.x - 8.5 * s, hy - 7.5 * s, 17 * s, 3.2 * s);
+      ctx.fillRect(-8 * s, hy - 7.5 * s, 17 * s, 3.2 * s);
       ctx.fillStyle = '#38bdf8';
-      ctx.beginPath(); ctx.arc(pos.x - 3.5 * s, hy - 6 * s, 2.5 * s, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(pos.x + 3.5 * s, hy - 6 * s, 2.5 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-2.5 * s, hy - 6 * s, 2.5 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(4.5 * s, hy - 6 * s, 2.5 * s, 0, Math.PI * 2); ctx.fill();
     } else if (acc === 'headband') {
       ctx.fillStyle = '#f43f5e';
-      ctx.fillRect(pos.x - 9.5 * s, hy - 5.5 * s, 19 * s, 2.6 * s);
+      ctx.fillRect(-9.5 * s, hy - 5.5 * s, 19 * s, 2.6 * s);
     } else if (acc === 'headset') {
       ctx.strokeStyle = '#e2e8f0';
       ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(pos.x, hy - 1 * s, 11 * s, Math.PI, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(0, hy - 1 * s, 11 * s, Math.PI, Math.PI * 2); ctx.stroke();
       ctx.fillStyle = '#38bdf8';
-      ctx.beginPath(); ctx.arc(pos.x - 10 * s, hy, 2.8 * s, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(-9.5 * s, hy, 2.8 * s, 0, Math.PI * 2); ctx.fill();
     }
 
-    // Expressive eyes & mouth
+    // Expressive eyes & mouth (slightly shifted toward facing direction)
     if (acc !== 'visor') {
       ctx.fillStyle = '#0f172a';
       ctx.beginPath();
-      ctx.arc(pos.x - 3.3 * s, hy + 0.5 * s, 1.45 * s, 0, Math.PI * 2);
-      ctx.arc(pos.x + 3.3 * s, hy + 0.5 * s, 1.45 * s, 0, Math.PI * 2);
+      ctx.arc(-1.8 * s, hy + 0.5 * s, 1.45 * s, 0, Math.PI * 2);
+      ctx.arc(4.6 * s, hy + 0.5 * s, 1.45 * s, 0, Math.PI * 2);
       ctx.fill();
     }
     const angry = npc.mood < 40 || npc.hit_flash > 0;
@@ -668,13 +704,15 @@
     ctx.lineWidth = 1.4;
     ctx.beginPath();
     if (angry) {
-      ctx.arc(pos.x, hy + 6.5 * s, 2.8 * s, Math.PI * 1.15, Math.PI * 1.85);
+      ctx.arc(1.5 * s, hy + 6.5 * s, 2.8 * s, Math.PI * 1.15, Math.PI * 1.85);
     } else {
-      ctx.arc(pos.x, hy + 3.5 * s, 2.8 * s, Math.PI * 0.15, Math.PI * 0.85);
+      ctx.arc(1.5 * s, hy + 3.5 * s, 2.8 * s, Math.PI * 0.15, Math.PI * 0.85);
     }
     ctx.stroke();
+    ctx.restore(); // end flip
 
-    // Name pill
+    // Name pill (always upright)
+    const hyWorld = pos.y - 36.5 * s - bob;
     ctx.font = `700 ${Math.max(10, Math.round(10.5 * Math.max(0.9, m.tileW / 66)))}px -apple-system, sans-serif`;
     const nw = ctx.measureText(npc.name).width + 10;
     ctx.fillStyle = 'rgba(2,6,23,0.78)';
@@ -686,9 +724,9 @@
     ctx.textBaseline = 'middle';
     ctx.fillText(npc.name, pos.x, pos.y + 18.5);
 
-    // Action bubble
+    // Action bubble (always upright)
     if (npc.bubble_ticks > 0 && npc.bubble) {
-      const by = hy - 22 * s;
+      const by = hyWorld - 22 * s;
       ctx.fillStyle = 'rgba(255,255,255,0.95)';
       ctx.beginPath();
       ctx.arc(pos.x, by, 12 * Math.max(0.9, m.tileW / 64), 0, Math.PI * 2);
@@ -750,6 +788,8 @@
   }
 
   function frame(now) {
+    const dt = Math.min(0.08, Math.max(0.008, (now - lastFrameMs) * 0.001));
+    lastFrameMs = now;
     const t = now * 0.001;
     if (snapshot) {
       const m = isoMetrics();
@@ -757,7 +797,7 @@
       drawDioramaHull(m, snapshot.world, snapshot.state, t);
       snapshot.world.zones.forEach(z => drawRoom(z, m, t, snapshot.world, snapshot.state));
       const sorted = [...snapshot.npcs].sort((a, b) => (a.x + a.y) - (b.x + b.y));
-      sorted.forEach(n => drawNpc(n, m, t));
+      sorted.forEach(n => drawNpc(n, m, t, dt));
       drawScorchAndParticles(m, snapshot.state);
     }
     requestAnimationFrame(frame);

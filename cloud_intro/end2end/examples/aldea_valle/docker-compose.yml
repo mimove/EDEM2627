@@ -3,16 +3,16 @@ services:
     image: postgres:17-alpine
     restart: unless-stopped
     environment:
-      POSTGRES_DB: ${POSTGRES_DB:-edem_nave}
+      POSTGRES_DB: ${POSTGRES_DB:-edem_aldea}
       POSTGRES_USER: ${POSTGRES_USER:-edem}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-edem_dev_pass}
     ports:
       - "5432:5432"
     volumes:
-      - pgdata_nave:/var/lib/postgresql/data
+      - pgdata_aldea:/var/lib/postgresql/data
       - ../../boilerplate/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edem} -d ${POSTGRES_DB:-edem_nave}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edem} -d ${POSTGRES_DB:-edem_aldea}"]
       interval: 5s
       timeout: 3s
       retries: 10
@@ -24,7 +24,7 @@ services:
       db:
         condition: service_healthy
     environment:
-      DATABASE_URL: postgresql://${POSTGRES_USER:-edem}:${POSTGRES_PASSWORD:-edem_dev_pass}@db:5432/${POSTGRES_DB:-edem_nave}
+      DATABASE_URL: postgresql://${POSTGRES_USER:-edem}:${POSTGRES_PASSWORD:-edem_dev_pass}@db:5432/${POSTGRES_DB:-edem_aldea}
       WORLD_CONFIG: /app/world.json
       TICK_SECONDS: "0.14"
     ports:
@@ -33,4 +33,4 @@ services:
       - ./world.json:/app/world.json:ro
 
 volumes:
-  pgdata_nave:
+  pgdata_aldea:

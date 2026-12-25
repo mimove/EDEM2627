@@ -7,10 +7,10 @@ CREATE TABLE IF NOT EXISTS worlds (
 
 CREATE TABLE IF NOT EXISTS world_state (
     world_id         TEXT PRIMARY KEY REFERENCES worlds(world_id) ON DELETE CASCADE,
-    phase            TEXT NOT NULL DEFAULT 'calm',      -- calm | tense | conflict | ruins
-    tension          DOUBLE PRECISION NOT NULL DEFAULT 0, -- 0..100 (irreversible en modo normal)
+    phase            TEXT NOT NULL DEFAULT 'calm',
+    tension          DOUBLE PRECISION NOT NULL DEFAULT 0,
     day_count        INTEGER NOT NULL DEFAULT 1,
-    external_signal  JSONB,                             -- gancho abierto (IoT, Pub/Sub, clima...)
+    external_signal  JSONB,                             -- recursos, edificios, clima y señales IoT / Pub/Sub
     updated_at       TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
 
@@ -21,11 +21,11 @@ CREATE TABLE IF NOT EXISTS npcs (
     role          TEXT NOT NULL,
     color         TEXT NOT NULL,
     hunger        DOUBLE PRECISION NOT NULL DEFAULT 25, -- 0 lleno .. 100 hambriento
-    energy        DOUBLE PRECISION NOT NULL DEFAULT 80, -- 0 agotado .. 100 lleno
-    mood          DOUBLE PRECISION NOT NULL DEFAULT 75, -- 0 enfadado .. 100 feliz
-    credits       INTEGER NOT NULL DEFAULT 100,
-    x             DOUBLE PRECISION NOT NULL DEFAULT 4,
-    y             DOUBLE PRECISION NOT NULL DEFAULT 4,
+    energy        DOUBLE PRECISION NOT NULL DEFAULT 80, -- 0 agotado .. 100 descansado
+    mood          DOUBLE PRECISION NOT NULL DEFAULT 80, -- 0 triste .. 100 feliz
+    credits       INTEGER NOT NULL DEFAULT 25,
+    x             DOUBLE PRECISION NOT NULL DEFAULT 0.5,
+    y             DOUBLE PRECISION NOT NULL DEFAULT 0.5,
     current_action TEXT NOT NULL DEFAULT 'idle',
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     PRIMARY KEY (world_id, npc_id)
@@ -36,7 +36,7 @@ CREATE TABLE IF NOT EXISTS npc_events (
     world_id      TEXT NOT NULL REFERENCES worlds(world_id) ON DELETE CASCADE,
     npc_id        TEXT NOT NULL,
     target_npc_id TEXT,
-    action        TEXT NOT NULL,   -- eat | sleep | chat | trade | workout | attack | disturb | stimulus
+    action        TEXT NOT NULL,   -- chop | mine | farm | build | eat | sleep | trade | chat | gift | level_up | stimulus
     location      TEXT,
     value         DOUBLE PRECISION,
     payload_json  JSONB,

@@ -29,33 +29,73 @@ log = logging.getLogger("edem-world")
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
+ASSETS_DIR = Path(os.environ.get("ASSETS_DIR", str(ROOT / "assets")))
 INIT_SQL_PATH = ROOT / "init.sql"
 WORLD_CONFIG_PATH = Path(os.environ.get("WORLD_CONFIG", str(ROOT / "world.json")))
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
-TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.15"))
+TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.14"))
 
 ACTION_EMOJI = {
-    "eat": "🍎",
+    "eat": "🍱",
+    "coffee": "☕",
     "sleep": "💤",
     "chat": "💬",
     "trade": "🛒",
     "workout": "🏋️",
+    "garden": "🌱",
+    "repair": "🔧",
+    "pilot": "🧭",
+    "read": "📖",
+    "play": "🎮",
     "attack": "⚔️",
     "disturb": "😠",
     "stimulus": "📡",
     "idle": "✨",
 }
 
-ACTION_LABEL = {
-    "eat": "comió",
-    "sleep": "descansó",
-    "chat": "habló",
-    "trade": "comerciando",
-    "workout": "entrenó",
-    "attack": "atacó",
-    "disturb": "fue molestado",
-    "stimulus": "estímulo externo",
-    "idle": "paseando",
+SOCIAL_LINES = {
+    "calm": [
+        ("¿Café?", "¡Siempre!"),
+        ("Todo estable.", "Da gusto hoy."),
+        ("Qué vistas.", "Brutal nebulosa."),
+        ("¿Cenamos luego?", "Yo invito."),
+        ("Plantas creciendo.", "Huele genial."),
+        ("Buen turno.", "A seguir así."),
+    ],
+    "tense": [
+        ("¿Oíste ese ruido?", "Suena en el core."),
+        ("Falta stock.", "Habrá que racionar."),
+        ("Demasiada presión.", "Respira hondo."),
+        ("No me fío hoy.", "Vamos con calma."),
+    ],
+    "conflict": [
+        ("¡Es culpa tuya!", "¡No me culpes!"),
+        ("¡Aléjate ya!", "¡Compórtate!"),
+        ("¡Alerta roja!", "¡Todos al puente!"),
+        ("Basta de excusas.", "Esto se rompe."),
+    ],
+    "ruins": [
+        ("No queda casi nada.", "Sobrevivir…"),
+        ("Humo por todos lados.", "Aguanta."),
+        ("¿Habrá rescate?", "Lo dudo."),
+    ],
+}
+
+TRADE_ITEMS = ["café estelar", "ración", "célula O2", "batería", "semilla", "herramienta", "filtro"]
+
+# Normalized map anchors (0..1 x, 0..1 y) matching the illustrated 16:9 deck
+DEFAULT_ANCHORS = {
+    "eat":     [(0.28, 0.34), (0.32, 0.35), (0.36, 0.34)],
+    "coffee":  [(0.25, 0.29), (0.31, 0.28)],
+    "sleep":   [(0.60, 0.31), (0.67, 0.31), (0.74, 0.31)],
+    "garden":  [(0.23, 0.50), (0.27, 0.50), (0.31, 0.50)],
+    "pilot":   [(0.78, 0.50), (0.73, 0.50), (0.50, 0.40)],
+    "chat":    [(0.43, 0.50), (0.57, 0.50), (0.50, 0.61), (0.50, 0.33)],
+    "trade":   [(0.26, 0.70), (0.33, 0.72), (0.39, 0.69)],
+    "workout": [(0.60, 0.69), (0.68, 0.70), (0.74, 0.68)],
+    "repair":  [(0.75, 0.70), (0.55, 0.55), (0.45, 0.55)],
+    "read":    [(0.64, 0.49), (0.36, 0.49)],
+    "play":    [(0.49, 0.68), (0.51, 0.26)],
 }
 
 
@@ -90,9 +130,10 @@ class WorldStore:
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
         self.world_id: str = config["world_id"]
-        self.zones: dict[str, dict[str, Any]] = {z["id"]: z for z in config["zones"]}
-        self.grid_w: int = int(config["grid"]["width"])
-        self.grid_h: int = int(config["grid"]["height"])
+        self.anchors: dict[str, list[tuple[float, float]]] = {
+            k: [(float(a[0]), float(a[1])) for a in v]
+            for k, v in (config.get("anchors") or DEFAULT_ANCHORS).items()
+        }
         self.conn = None
         self.db_mode = "memory"
 
@@ -111,29 +152,36 @@ class WorldStore:
         self._init_npcs_from_config()
 
     def _init_npcs_from_config(self) -> None:
-        for raw in self.config["npcs"]:
+        starts = [(0.44, 0.50), (0.31, 0.71), (0.68, 0.68), (0.29, 0.28)]
+        for i, raw in enumerate(self.config["npcs"]):
+            sx, sy = starts[i % len(starts)]
             self.npcs[raw["id"]] = {
                 "npc_id": raw["id"],
                 "name": raw["name"],
                 "role": raw["role"],
                 "color": raw["color"],
                 "look": raw.get("look", {}),
-                "hunger": random.uniform(20, 45),
-                "energy": random.uniform(60, 90),
-                "mood": random.uniform(65, 90),
-                "credits": 100,
-                "x": float(raw["x"]),
-                "y": float(raw["y"]),
-                "target_x": float(raw["x"]),
-                "target_y": float(raw["y"]),
-                "dir_x": 0.0,
+                "hunger": random.uniform(18, 42),
+                "energy": random.uniform(62, 92),
+                "mood": random.uniform(68, 92),
+                "credits": random.randint(85, 130),
+                "x": sx,
+                "y": sy,
+                "target_x": sx,
+                "target_y": sy,
+                "dir_x": 1.0,
                 "dir_y": 0.0,
                 "moving": False,
                 "current_action": "idle",
-                "action_ticks": 0,
-                "bubble": "✨",
+                "task_label": "Llegando…",
+                "action_ticks": random.randint(2, 10),
+                "bubble": "",
+                "speech": "",
+                "speech_ticks": 0,
                 "bubble_ticks": 0,
                 "hit_flash": 0,
+                "inventory": random.sample(TRADE_ITEMS, 2),
+                "relations": {},
             }
 
     def connect_db(self) -> None:
@@ -199,18 +247,9 @@ class WorldStore:
                 ON CONFLICT (world_id, npc_id) DO NOTHING
                 """,
                 (
-                    npc["npc_id"],
-                    self.world_id,
-                    npc["name"],
-                    npc["role"],
-                    npc["color"],
-                    npc["hunger"],
-                    npc["energy"],
-                    npc["mood"],
-                    npc["credits"],
-                    npc["x"],
-                    npc["y"],
-                    npc["current_action"],
+                    npc["npc_id"], self.world_id, npc["name"], npc["role"], npc["color"],
+                    npc["hunger"], npc["energy"], npc["mood"], npc["credits"],
+                    npc["x"], npc["y"], npc["current_action"],
                 ),
             )
         rows = self.conn.execute(
@@ -223,11 +262,11 @@ class WorldStore:
                 n["energy"] = float(r["energy"])
                 n["mood"] = float(r["mood"])
                 n["credits"] = int(r["credits"])
-                n["x"] = float(r["x"])
-                n["y"] = float(r["y"])
-                n["target_x"] = float(r["x"])
-                n["target_y"] = float(r["y"])
-                n["current_action"] = r["current_action"]
+                # Clamp old grid coordinates (>1.0) into normalized deck coordinates
+                rx, ry = float(r["x"]), float(r["y"])
+                if 0.1 <= rx <= 0.9 and 0.1 <= ry <= 0.9:
+                    n["x"], n["y"] = rx, ry
+                    n["target_x"], n["target_y"] = rx, ry
 
         evs = self.conn.execute(
             """
@@ -300,7 +339,7 @@ class WorldStore:
             "ts": ts_iso,
         }
         self.recent_events.insert(0, ev)
-        del self.recent_events[24:]
+        del self.recent_events[28:]
         return ev
 
     def _persist_state(self) -> None:
@@ -314,9 +353,7 @@ class WorldStore:
                 WHERE world_id=%s
                 """,
                 (
-                    self.phase,
-                    self.tension,
-                    self.day_count,
+                    self.phase, self.tension, self.day_count,
                     Jsonb(self.external_signal) if (self.external_signal is not None and Jsonb is not None) else None,
                     self.world_id,
                 ),
@@ -329,129 +366,190 @@ class WorldStore:
                     WHERE world_id=%s AND npc_id=%s
                     """,
                     (
-                        n["hunger"],
-                        n["energy"],
-                        n["mood"],
-                        n["credits"],
-                        n["x"],
-                        n["y"],
-                        n["current_action"],
-                        self.world_id,
-                        n["npc_id"],
+                        n["hunger"], n["energy"], n["mood"], n["credits"],
+                        n["x"], n["y"], n["current_action"],
+                        self.world_id, n["npc_id"],
                     ),
                 )
         except Exception as exc:
             log.warning("Failed to persist world state: %s", exc)
 
-    def _zone_center(self, zone_id: str) -> tuple[float, float]:
-        z = self.zones.get(zone_id) or next(iter(self.zones.values()))
-        tx = z["x"] + random.uniform(0.6, max(0.8, z["w"] - 0.6))
-        ty = z["y"] + random.uniform(0.6, max(0.8, z["h"] - 0.6))
-        return round(tx, 2), round(ty, 2)
+    def _pick_anchor(self, action: str) -> tuple[float, float]:
+        pts = self.anchors.get(action) or self.anchors["chat"]
+        bx, by = random.choice(pts)
+        return (
+            round(max(0.18, min(0.80, bx + random.uniform(-0.025, 0.025))), 4),
+            round(max(0.20, min(0.78, by + random.uniform(-0.025, 0.025))), 4),
+        )
 
     def _choose_action(self, n: dict[str, Any]) -> str:
-        # Utility-based autonomous AI
-        if self.tension >= 55 and random.random() < (0.28 if self.phase == "conflict" else 0.42):
+        if self.tension >= 58 and random.random() < (0.28 if self.phase == "conflict" else 0.44):
             return "attack"
-        if n["hunger"] > 62:
+        if n["hunger"] > 64:
             return "eat"
-        if n["energy"] < 32:
-            return "sleep"
+        if n["energy"] < 30:
+            return random.choice(["sleep", "coffee"])
         if n["mood"] < 38:
-            return random.choice(["chat", "attack" if self.tension >= 30 else "eat"])
+            return random.choice(["chat", "play", "garden"])
+
+        role = n["role"].lower()
         weights = {
             "eat": 1.0 + n["hunger"] / 70.0,
-            "sleep": 0.6 + (100 - n["energy"]) / 90.0,
-            "trade": 1.4,
-            "workout": 1.1 if n["energy"] > 45 else 0.2,
-            "chat": 1.5,
-            "attack": 0.08 + (self.tension / 100.0) * 1.6,
+            "coffee": 0.95,
+            "sleep": 0.55 + (100 - n["energy"]) / 90.0,
+            "trade": 1.45 if "mercader" in role or "comerc" in role else 0.85,
+            "workout": 1.25 if n["energy"] > 48 else 0.25,
+            "garden": 1.1,
+            "repair": 1.65 if "ingen" in role else 0.75,
+            "pilot": 1.6 if "capitan" in role or "explor" in role else 0.65,
+            "read": 0.8,
+            "play": 0.75,
+            "chat": 1.7,
+            "attack": 0.05 + (self.tension / 100.0) * 1.5,
         }
         keys = list(weights.keys())
         return random.choices(keys, weights=[weights[k] for k in keys], k=1)[0]
 
-    def _execute_action(self, n: dict[str, Any], action: str) -> None:
+    def _execute_action(self, n: dict[str, Any], action: str, target: dict[str, Any] | None = None) -> None:
         n["current_action"] = action
         n["bubble"] = ACTION_EMOJI.get(action, "✨")
-        n["bubble_ticks"] = 5
+        n["bubble_ticks"] = 18
 
         if action == "eat":
             n["hunger"] = clamp(n["hunger"] - random.uniform(28, 42))
             n["mood"] = clamp(n["mood"] + 6)
             n["credits"] = max(0, n["credits"] - 8)
-            self._persist_event(n["npc_id"], "eat", "eat", value=-8, message=f"{n['name']} comió (-8 cr)")
+            n["task_label"] = "Comiendo"
+            self._persist_event(n["npc_id"], "eat", "cantina", value=-8, message=f"{n['name']} comió (-8 cr)")
+        elif action == "coffee":
+            n["energy"] = clamp(n["energy"] + 20)
+            n["mood"] = clamp(n["mood"] + 5)
+            n["speech"] = "Mmm, café recién hecho"
+            n["speech_ticks"] = 18
+            n["task_label"] = "Tomando café"
+            self._persist_event(n["npc_id"], "coffee", "cantina", value=20, message=f"{n['name']} tomó un café")
         elif action == "sleep":
-            n["energy"] = clamp(n["energy"] + random.uniform(32, 48))
+            n["energy"] = clamp(n["energy"] + random.uniform(35, 50))
             n["mood"] = clamp(n["mood"] + 4)
-            self._persist_event(n["npc_id"], "sleep", "sleep", value=1, message=f"{n['name']} recargó energía")
+            n["task_label"] = "Descansando"
+            self._persist_event(n["npc_id"], "sleep", "capsulas", value=1, message=f"{n['name']} descansó")
         elif action == "workout":
             n["energy"] = clamp(n["energy"] - 14)
-            n["hunger"] = clamp(n["hunger"] + 12)
-            n["mood"] = clamp(n["mood"] + 10)
-            self._persist_event(n["npc_id"], "workout", "workout", value=10, message=f"{n['name']} entrenó (+ánimo)")
+            n["hunger"] = clamp(n["hunger"] + 10)
+            n["mood"] = clamp(n["mood"] + 11)
+            n["task_label"] = "Entrenando"
+            self._persist_event(n["npc_id"], "workout", "gym", value=11, message=f"{n['name']} entrenó (+ánimo)")
+        elif action == "garden":
+            n["mood"] = clamp(n["mood"] + 9)
+            n["credits"] += 4
+            n["speech"] = "Regando brotes"
+            n["speech_ticks"] = 16
+            n["task_label"] = "Cuidando plantas"
+            self._persist_event(n["npc_id"], "garden", "invernadero", value=4, message=f"{n['name']} cuidó el invernadero")
+        elif action == "repair":
+            n["energy"] = clamp(n["energy"] - 8)
+            n["credits"] += 12
+            n["speech"] = "Ajustando válvulas"
+            n["speech_ticks"] = 16
+            n["task_label"] = "Reparando sistemas"
+            self._persist_event(n["npc_id"], "repair", "taller", value=12, message=f"{n['name']} revisó el reactor (+12 cr)")
+        elif action == "pilot":
+            n["mood"] = clamp(n["mood"] + 4)
+            n["speech"] = "Rumbo estable"
+            n["speech_ticks"] = 16
+            n["task_label"] = "En el puente"
+            self._persist_event(n["npc_id"], "pilot", "puente", value=1, message=f"{n['name']} revisó navegación")
+        elif action == "read":
+            n["energy"] = clamp(n["energy"] + 8)
+            n["mood"] = clamp(n["mood"] + 7)
+            n["task_label"] = "Leyendo"
+            self._persist_event(n["npc_id"], "read", "observatorio", value=1, message=f"{n['name']} leyó informes")
+        elif action == "play":
+            n["mood"] = clamp(n["mood"] + 12)
+            n["energy"] = clamp(n["energy"] - 5)
+            n["speech"] = "¡Récord nuevo!"
+            n["speech_ticks"] = 16
+            n["task_label"] = "Jugando"
+            self._persist_event(n["npc_id"], "play", "sala_comun", value=12, message=f"{n['name']} jugó un rato")
         elif action == "trade":
+            item = random.choice(TRADE_ITEMS)
             delta = random.randint(10, 26)
             n["credits"] += delta
             n["mood"] = clamp(n["mood"] + 3)
-            self._persist_event(n["npc_id"], "trade", "trade", value=delta, message=f"{n['name']} vendió (+{delta} cr)")
+            if len(n["inventory"]) < 4 and item not in n["inventory"]:
+                n["inventory"].append(item)
+            n["speech"] = f"Vendí {item}"
+            n["speech_ticks"] = 18
+            n["task_label"] = f"Comerciando ({item})"
+            self._persist_event(n["npc_id"], "trade", "bazar", value=delta, message=f"{n['name']} vendió {item} (+{delta} cr)")
         elif action == "chat":
-            others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-            target = random.choice(others) if others else None
+            if target is None:
+                others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
+                target = random.choice(others) if others else None
+            pair = random.choice(SOCIAL_LINES.get(self.phase, SOCIAL_LINES["calm"]))
             n["mood"] = clamp(n["mood"] + 8)
+            n["speech"] = pair[0]
+            n["speech_ticks"] = 24
+            n["task_label"] = f"Hablando con {target['name']}" if target else "Saludando"
             if target:
-                target["mood"] = clamp(target["mood"] + 5)
-            msg = f"{n['name']} habló con {target['name']}" if target else f"{n['name']} saludó"
-            self._persist_event(
-                n["npc_id"], "chat", "chat", target["npc_id"] if target else None, value=1, message=msg
-            )
+                target["mood"] = clamp(target["mood"] + 6)
+                target["speech"] = pair[1]
+                target["speech_ticks"] = 24
+                target["bubble"] = "💬"
+                target["bubble_ticks"] = 18
+                n["relations"][target["npc_id"]] = n["relations"].get(target["npc_id"], 0) + 1
+                target["relations"][n["npc_id"]] = target["relations"].get(n["npc_id"], 0) + 1
+            msg = f"{n['name']} → {target['name']}: \"{pair[0]}\"" if target else f"{n['name']} saludó"
+            self._persist_event(n["npc_id"], "chat", "puente", target["npc_id"] if target else None, value=1, message=msg)
         elif action == "attack":
-            others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-            target = random.choice(others) if others else None
+            if target is None:
+                others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
+                target = random.choice(others) if others else None
+            pair = random.choice(SOCIAL_LINES["conflict"])
+            n["mood"] = clamp(n["mood"] - 8)
+            n["speech"] = pair[0]
+            n["speech_ticks"] = 24
+            n["task_label"] = f"Discutiendo con {target['name']}" if target else "Alterado"
             if target:
                 target["mood"] = clamp(target["mood"] - 18)
                 target["energy"] = clamp(target["energy"] - 10)
-                target["hit_flash"] = 4
+                target["hit_flash"] = 14
                 target["bubble"] = "💢"
-                target["bubble_ticks"] = 5
-            n["mood"] = clamp(n["mood"] - 8)
-            # Irreversible accumulation: attacks raise tension
-            self.tension = clamp(self.tension + random.uniform(2.5, 5.0))
+                target["bubble_ticks"] = 20
+                target["speech"] = pair[1]
+                target["speech_ticks"] = 24
+                n["relations"][target["npc_id"]] = n["relations"].get(target["npc_id"], 0) - 2
+            self.tension = clamp(self.tension + random.uniform(2.5, 4.8))
             self.phase = compute_phase(self.tension)
-            msg = f"⚔️ {n['name']} discutió/atacó a {target['name']}" if target else f"{n['name']} perdió los nervios"
-            self._persist_event(
-                n["npc_id"],
-                "attack",
-                "chat",
-                target["npc_id"] if target else None,
-                value=round(self.tension, 1),
-                message=msg,
-            )
+            msg = f"{n['name']} discutió con {target['name']}" if target else f"{n['name']} perdió los nervios"
+            self._persist_event(n["npc_id"], "attack", "puente", target["npc_id"] if target else None, value=round(self.tension, 1), message=msg)
 
     async def step(self) -> None:
         async with self._lock:
             if self.paused:
                 return
             self.tick_count += 1
-            if self.tick_count % 90 == 0:
+            if self.tick_count % 280 == 0:
                 self.day_count += 1
 
-            # Decay needs slowly (scaled to 0.15s tick)
             dt_scale = TICK_SECONDS / 0.7
             for n in self.npcs.values():
                 n["hunger"] = clamp(n["hunger"] + 0.55 * self.speed * dt_scale)
                 n["energy"] = clamp(n["energy"] - 0.35 * self.speed * dt_scale)
                 if self.phase in ("conflict", "ruins"):
-                    n["mood"] = clamp(n["mood"] - 0.6 * self.speed * dt_scale)
-                if n["bubble_ticks"] > 0 and self.tick_count % 5 == 0:
+                    n["mood"] = clamp(n["mood"] - 0.5 * self.speed * dt_scale)
+                if n["bubble_ticks"] > 0:
                     n["bubble_ticks"] -= 1
-                if n["hit_flash"] > 0 and self.tick_count % 4 == 0:
+                if n["speech_ticks"] > 0:
+                    n["speech_ticks"] -= 1
+                if n["hit_flash"] > 0:
                     n["hit_flash"] -= 1
 
-                # Move smoothly toward target in tiny increments
+                # Smooth continuous walking in normalized 0..1 deck coordinates
                 dx = n["target_x"] - n["x"]
                 dy = n["target_y"] - n["y"]
                 dist = (dx * dx + dy * dy) ** 0.5
-                step_len = 0.095 * self.speed
+                step_len = 0.0085 * self.speed
                 if dist > step_len:
                     nx = dx / dist
                     ny = dy / dist
@@ -466,25 +564,28 @@ class WorldStore:
                     if n["action_ticks"] > 0:
                         n["action_ticks"] -= 1
                     else:
-                        # Mix real room actions with free roaming around the ship/village
-                        if random.random() < 0.32:
-                            n["target_x"] = round(random.uniform(1.0, self.grid_w - 1.0), 2)
-                            n["target_y"] = round(random.uniform(1.0, self.grid_h - 1.0), 2)
+                        if random.random() < 0.25:
+                            # Free casual stroll inside the ship corridors
+                            n["target_x"] = round(random.uniform(0.22, 0.76), 4)
+                            n["target_y"] = round(random.uniform(0.24, 0.74), 4)
                             n["current_action"] = "idle"
-                            n["action_ticks"] = random.randint(4, 10)
+                            n["task_label"] = "Paseando"
+                            n["action_ticks"] = random.randint(8, 18)
                         else:
                             act = self._choose_action(n)
-                            if act == "attack":
+                            target = None
+                            if act in ("chat", "attack"):
                                 others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
                                 if others:
-                                    t = random.choice(others)
-                                    n["target_x"], n["target_y"] = t["x"], t["y"]
+                                    target = random.choice(others)
+                                    n["target_x"] = round(max(0.20, min(0.78, target["x"] + random.uniform(-0.04, 0.04))), 4)
+                                    n["target_y"] = round(max(0.22, min(0.76, target["y"] + random.uniform(-0.03, 0.03))), 4)
                             else:
-                                n["target_x"], n["target_y"] = self._zone_center(act)
-                            self._execute_action(n, act)
-                            n["action_ticks"] = random.randint(14, 28)
+                                n["target_x"], n["target_y"] = self._pick_anchor(act)
+                            self._execute_action(n, act, target=target)
+                            n["action_ticks"] = random.randint(24, 46)
 
-            if self.tick_count % 20 == 0:
+            if self.tick_count % 22 == 0:
                 self._persist_state()
             await self._broadcast()
 
@@ -494,10 +595,11 @@ class WorldStore:
             if not n:
                 raise HTTPException(status_code=404, detail="NPC not found")
             n["mood"] = clamp(n["mood"] - 14)
-            n["hit_flash"] = 5
+            n["hit_flash"] = 14
             n["bubble"] = "😠"
-            n["bubble_ticks"] = 6
-            # teamLab irreversible effect: touching/disturbing increases global tension
+            n["bubble_ticks"] = 22
+            n["speech"] = random.choice(["¡Eh, para!", "¡Déjame en paz!", "¿Qué haces?"])
+            n["speech_ticks"] = 24
             self.tension = clamp(self.tension + random.uniform(4.5, 7.5))
             old_phase = self.phase
             self.phase = compute_phase(self.tension)
@@ -526,11 +628,7 @@ class WorldStore:
                         n["mood"] = clamp(n["mood"] - body.tension_delta * 0.8)
             msg = body.message or f"Señal {body.source}/{body.kind}: {body.value}"
             self._persist_event(
-                "system",
-                "stimulus",
-                None,
-                value=body.value,
-                message=msg,
+                "system", "stimulus", None, value=body.value, message=msg,
                 extra={"source": body.source, "kind": body.kind},
             )
             self._persist_state()
@@ -538,6 +636,7 @@ class WorldStore:
             return self.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
+        has_deck = (ASSETS_DIR / "deck.png").exists()
         return {
             "world": {
                 "world_id": self.world_id,
@@ -546,6 +645,7 @@ class WorldStore:
                 "grid": self.config["grid"],
                 "palette": self.config["palette"],
                 "zones": self.config["zones"],
+                "deck_image": "/assets/deck.png" if has_deck else None,
             },
             "state": {
                 "phase": self.phase,
@@ -557,7 +657,7 @@ class WorldStore:
                 "external_signal": self.external_signal,
             },
             "npcs": list(self.npcs.values()),
-            "events": self.recent_events[:14],
+            "events": self.recent_events[:16],
         }
 
     async def _broadcast(self) -> None:
@@ -605,6 +705,8 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="EDEM Virtual World", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
+if ASSETS_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 
 
 @app.get("/")

@@ -36,32 +36,34 @@
 
   const NPC_SPRITE_KEYS = ['samuraiBlue', 'ninjaBlue', 'samuraiGreen', 'samuraiBlue'];
 
-  // Always present: forest (NW), quarry (NE), starting house1 (NW), perimeter trees
+  // Clean FULL tree clusters only (no sliced half-trees!)
   const BASE_SCENERY = [
-    // Dense forest (logging area - far NW)
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.4, ty: 1.6 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 2.8, ty: 2.2 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 1.2, ty: 4.8 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.0, ty: 9.2 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 0.6, ty: 13.6 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.6, ty: 13.8 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.8, ty: 8.6 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 12.2, ty: 15.8 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 19.2, ty: 15.8 },
+    // Lush forest (logging area - far NW)
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.4, ty: 1.5 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 2.8, ty: 2.0 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.2, ty: 6.4 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.4, ty: 11.4 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 2.8, ty: 14.2 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 27.8, ty: 13.8 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.0, ty: 9.2 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 10.6, ty: 14.8 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 18.6, ty: 14.8 },
 
-    // Starting main house (house1) — ONLY building at Day 1!
+    // Starting main house (house1)
     { img: 'village', sx: 192, sy: 112, sw: 64, sh: 80, tx: 6.9, ty: 1.4 },
-    { img: 'pot', tx: 10.9, ty: 5.8 },
-    { img: 'crate', tx: 6.1, ty: 5.8 },
+    { img: 'pot', tx: 11.0, ty: 5.6 },
+    { img: 'crate', tx: 6.0, ty: 5.6 },
 
-    // Stone Quarry rocks (far NE)
-    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 26.8, ty: 3.4 },
-    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 28.2, ty: 4.1 },
+    // Stone Quarry pillars & rocks (far NE)
+    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 26.8, ty: 3.3 },
+    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 28.2, ty: 4.0 },
     { img: 'crate', tx: 26.2, ty: 6.2 },
 
     // Bushes & grass tufts
-    { img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 4.2, ty: 7.4 },
-    { img: 'village', sx: 80, sy: 80, sw: 16, sh: 16, tx: 26.0, ty: 7.8 },
+    { img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 4.4, ty: 7.4 },
+    { img: 'village', sx: 80, sy: 80, sw: 16, sh: 16, tx: 25.8, ty: 7.8 },
+    { img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 14.2, ty: 5.4 },
+    { img: 'village', sx: 80, sy: 80, sw: 16, sh: 16, tx: 17.6, ty: 5.5 },
     { img: 'grass', tx: 11.4, ty: 7.6 },
     { img: 'grass', tx: 19.8, ty: 7.8 },
     { img: 'grass', tx: 13.0, ty: 12.8 },
@@ -109,8 +111,6 @@
   let snapshot = null;
   let smoothNpcs = {};
   let ripples = [];
-  let lightModes = ['auto', 'day', 'sunset', 'night'];
-  let lightIdx = 0;
   let lastW = 0, lastH = 0;
   let lastMs = performance.now();
 
@@ -148,43 +148,56 @@
   }
 
   function drawGround(t, built) {
-    // Grass base
-    bctx.fillStyle = '#5fa03d';
+    // Softer cohesive meadow grass (less harsh checkerboard!)
+    bctx.fillStyle = '#5c9a3f';
     bctx.fillRect(0, 0, VW, VH);
 
     for (let y = 0; y < MAP_H; y++) {
       for (let x = 0; x < MAP_W; x++) {
-        const n = (x * 17 + y * 31) % 7;
-        if (n === 0 || n === 4) {
-          bctx.fillStyle = '#569436';
+        const n = (x * 17 + y * 31) % 9;
+        if (n === 0 || n === 5) {
+          bctx.fillStyle = '#56923a';
           bctx.fillRect(x * TILE, y * TILE, TILE, TILE);
         } else if (n === 2) {
-          bctx.fillStyle = '#68aa45';
+          bctx.fillStyle = '#63a244';
           bctx.fillRect(x * TILE, y * TILE, TILE, TILE);
         }
-        if ((x * 11 + y * 13) % 23 === 0) {
+        if ((x * 11 + y * 13) % 21 === 0) {
           bctx.fillStyle = (x + y) % 2 === 0 ? '#fef08a' : '#fbcfe8';
-          bctx.fillRect(x * TILE + 4, y * TILE + 5, 2, 2);
+          bctx.fillRect(x * TILE + 5, y * TILE + 6, 2, 2);
         }
       }
     }
 
-    // Main dirt roads matching backend NODES graph exactly!
-    bctx.fillStyle = '#b98b5b';
-    // Horizontal main road (west <-> well <-> hub <-> east)
+    // Subtle dark-grass road border then warm dirt road
+    bctx.fillStyle = '#8b6a46';
+    bctx.fillRect(8.1 * TILE, 8.7 * TILE, 15.8 * TILE, 1.6 * TILE);
+    bctx.fillRect(8.1 * TILE, 5.7 * TILE, 1.6 * TILE, 4.0 * TILE);
+    bctx.fillRect(4.7 * TILE, 5.7 * TILE, 4.4 * TILE, 1.4 * TILE);
+    bctx.fillRect(22.3 * TILE, 5.7 * TILE, 1.6 * TILE, 4.0 * TILE);
+    bctx.fillRect(23.1 * TILE, 5.7 * TILE, 4.2 * TILE, 1.4 * TILE);
+
+    bctx.fillStyle = '#c49868';
     bctx.fillRect(8.2 * TILE, 8.8 * TILE, 15.6 * TILE, 1.4 * TILE);
-    // House1 <-> west <-> farm
     bctx.fillRect(8.2 * TILE, 5.8 * TILE, 1.4 * TILE, 3.8 * TILE);
-    // Forest <-> house1
     bctx.fillRect(4.8 * TILE, 5.8 * TILE, 4.2 * TILE, 1.2 * TILE);
-    // East <-> quarry
     bctx.fillRect(22.4 * TILE, 5.8 * TILE, 1.4 * TILE, 3.8 * TILE);
     bctx.fillRect(23.2 * TILE, 5.8 * TILE, 4.0 * TILE, 1.2 * TILE);
 
-    // Central dirt square
-    bctx.fillStyle = '#c89e72';
+    // Central plaza
+    bctx.fillStyle = '#cfa676';
     bctx.beginPath();
     bctx.roundRect(14.0 * TILE, 8.2 * TILE, 4.0 * TILE, 2.6 * TILE, 8);
+    bctx.fill();
+
+    // Cozy shimmering pond (east edge)
+    bctx.fillStyle = '#25799e';
+    bctx.beginPath();
+    bctx.ellipse(26.6 * TILE, 10.6 * TILE, 1.9 * TILE, 1.15 * TILE, 0, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.fillStyle = '#6ec6e6';
+    bctx.beginPath();
+    bctx.ellipse(26.3 * TILE + Math.sin(t * 2.2) * 2, 10.4 * TILE, 0.7 * TILE, 0.3 * TILE, 0, 0, Math.PI * 2);
     bctx.fill();
 
     // Dynamic road spurs + foundations as buildings unlock!
@@ -302,54 +315,48 @@
   }
 
   function drawAtmosphere(t, dt, state) {
-    if (state.phase !== 'ruins' && IMG.petal.complete && IMG.petal.naturalWidth) {
+    if (IMG.petal.complete && IMG.petal.naturalWidth) {
       petals.forEach(pt => {
         pt.x += pt.vx * dt;
         pt.y += pt.vy * dt + Math.sin(t * 2 + pt.x * 0.08) * 3 * dt;
         if (pt.x > VW + 10) pt.x = -8;
         if (pt.y > VH + 10) pt.y = -8;
         const f = Math.floor(t * 4 + pt.frame) % 6;
-        bctx.globalAlpha = pt.a * 0.72;
+        bctx.globalAlpha = pt.a * 0.65;
         bctx.drawImage(IMG.petal, f * 12, 0, 12, 7, Math.round(pt.x), Math.round(pt.y), 9, 5);
       });
       bctx.globalAlpha = 1;
     }
 
-    if (state.phase === 'conflict' || state.phase === 'ruins') {
-      if (Math.random() < 0.35) {
-        embers.push({
-          x: Math.random() * VW,
-          y: VH + 4,
-          vy: -14 - Math.random() * 18,
-          vx: (Math.random() - 0.5) * 8,
-          col: state.phase === 'ruins' ? '#d6d3d1' : '#fb923c',
-        });
-      }
+    // Real simulated day/night cycle driven by backend hour (0..24)!
+    const h = state.hour != null ? state.hour : 12;
+    let tint = null;
+    if (h >= 19.5 && h < 21.5) {
+      const k = (h - 19.5) / 2.0;
+      tint = `rgba(180, 83, 9, ${0.14 + k * 0.14})`;
+    } else if (h >= 21.5 || h < 5.0) {
+      tint = 'rgba(15, 23, 42, 0.50)';
+    } else if (h >= 5.0 && h < 7.0) {
+      const k = 1 - (h - 5.0) / 2.0;
+      tint = `rgba(217, 119, 6, ${0.18 * k})`;
     }
-    for (let i = embers.length - 1; i >= 0; i--) {
-      const e = embers[i];
-      e.x += e.vx * dt; e.y += e.vy * dt;
-      if (e.y < -6) { embers.splice(i, 1); continue; }
-      bctx.fillStyle = e.col;
-      bctx.fillRect(Math.round(e.x), Math.round(e.y), 2, 2);
+    if (tint) {
+      bctx.fillStyle = tint;
+      bctx.fillRect(0, 0, VW, VH);
     }
 
-    const lm = getLightingMode();
-    if (state.phase === 'conflict') {
-      bctx.fillStyle = `rgba(185, 28, 28, ${0.18 + 0.1 * Math.sin(t * 8)})`;
-      bctx.fillRect(0, 0, VW, VH);
-    } else if (state.phase === 'ruins') {
-      bctx.fillStyle = 'rgba(28, 25, 23, 0.45)';
-      bctx.fillRect(0, 0, VW, VH);
-    } else if (state.phase === 'tense') {
-      bctx.fillStyle = 'rgba(217, 119, 6, 0.14)';
-      bctx.fillRect(0, 0, VW, VH);
-    } else if (lm === 'sunset') {
-      bctx.fillStyle = 'rgba(234, 88, 12, 0.18)';
-      bctx.fillRect(0, 0, VW, VH);
-    } else if (lm === 'night') {
-      bctx.fillStyle = 'rgba(15, 23, 42, 0.42)';
-      bctx.fillRect(0, 0, VW, VH);
+    // Warm window/lantern glows at night
+    if (h >= 20.0 || h < 6.0) {
+      const glowAt = (gx, gy, r) => {
+        const g = bctx.createRadialGradient(gx, gy, 2, gx, gy, r);
+        g.addColorStop(0, 'rgba(253, 224, 71, 0.42)');
+        g.addColorStop(1, 'rgba(253, 224, 71, 0)');
+        bctx.fillStyle = g;
+        bctx.beginPath(); bctx.arc(gx, gy, r, 0, Math.PI * 2); bctx.fill();
+      };
+      glowAt(8.9 * TILE, 5.4 * TILE, 34);
+      glowAt(15.6 * TILE, 9.2 * TILE, 30);
+      if ((state.unlocked_buildings || []).includes('house2')) glowAt(22.8 * TILE, 5.2 * TILE, 34);
     }
   }
 
@@ -464,6 +471,15 @@
       ctx.fillStyle = '#f8fafc';
       ctx.fillText(n.name, sx, sy + 13);
 
+      // Always show clear action icon badge when doing a task or tired/hungry!
+      const actEmoji = n.current_action === 'eat' ? '🍞'
+        : n.current_action === 'sleep' ? '💤'
+        : n.current_action === 'chop' ? '🪓'
+        : n.current_action === 'mine' ? '⛏️'
+        : n.current_action === 'farm' ? '🌾'
+        : n.current_action === 'build' ? '🏗️'
+        : (n.slow ? '😩' : '');
+
       if (n.speech_ticks > 0 && n.speech) {
         ctx.font = '700 11.5px -apple-system, sans-serif';
         const sw = ctx.measureText(n.speech).width + 16;
@@ -476,13 +492,14 @@
         ctx.stroke();
         ctx.fillStyle = '#0f172a';
         ctx.fillText(n.speech, sx, headY - 12.5);
-      } else if (n.bubble_ticks > 0 && n.bubble) {
-        ctx.fillStyle = 'rgba(255,255,255,0.92)';
+      } else if ((n.bubble_ticks > 0 && n.bubble) || actEmoji) {
+        const icon = (n.bubble_ticks > 0 && n.bubble) ? n.bubble : actEmoji;
+        ctx.fillStyle = 'rgba(255,255,255,0.94)';
         ctx.beginPath();
-        ctx.arc(sx, headY - 12, 11.5, 0, Math.PI * 2);
+        ctx.arc(sx, headY - 12, 12, 0, Math.PI * 2);
         ctx.fill();
         ctx.font = '13px sans-serif';
-        ctx.fillText(n.bubble, sx, headY - 11);
+        ctx.fillText(icon, sx, headY - 11);
       }
     });
 
@@ -525,12 +542,10 @@
     snapshot = data;
     document.title = data.world.name;
     document.getElementById('worldName').textContent = data.world.name;
-    document.getElementById('dayBadge').textContent = `Día ${data.state.day_count}`;
+    const h = data.state.hour != null ? data.state.hour : 12;
+    const skyIcon = (h >= 21 || h < 6) ? '🌙' : (h >= 19 ? '🌇' : '☀');
+    document.getElementById('dayBadge').textContent = `Día ${data.state.day_count} · ${data.state.clock || '09:00'} ${skyIcon}`;
     document.getElementById('dbBadge').textContent = data.state.db_mode;
-
-    const ph = document.getElementById('phaseBadge');
-    ph.textContent = data.state.phase.toUpperCase();
-    ph.className = 'phase-badge ' + data.state.phase;
 
     const res = data.state.resources || { wood: 0, stone: 0, food: 0 };
     document.getElementById('resWood').textContent = res.wood;
@@ -542,9 +557,6 @@
       ? `🏗️ ${nb.name} (${nb.wood}🪵 ${nb.stone}🪨)`
       : '★ Aldea completa';
 
-    const tens = Math.round(data.state.tension);
-    document.getElementById('tensionPct').textContent = tens + '%';
-    document.getElementById('tensionFill').style.width = tens + '%';
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
 
@@ -570,10 +582,6 @@
     ).join('');
   }
 
-  document.getElementById('btnLight').onclick = () => {
-    lightIdx = (lightIdx + 1) % lightModes.length;
-    document.getElementById('btnLight').textContent = lightModes[lightIdx] === 'night' ? '🌙' : (lightModes[lightIdx] === 'sunset' ? '🌇' : '☀');
-  };
   document.getElementById('btnPause').onclick = async () => {
     if (!snapshot) return;
     const res = await fetch('/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: !snapshot.state.paused }) });
@@ -581,7 +589,10 @@
   };
   document.getElementById('btnSpeed').onclick = async () => {
     if (!snapshot) return;
-    const res = await fetch('/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ speed: snapshot.state.speed >= 2 ? 1 : 2 }) });
+    const steps = [1, 2, 4, 8];
+    const idx = steps.indexOf(Number(snapshot.state.speed));
+    const next = steps[(idx + 1) % steps.length];
+    const res = await fetch('/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ speed: next }) });
     if (res.ok) updateHud(await res.json());
   };
 

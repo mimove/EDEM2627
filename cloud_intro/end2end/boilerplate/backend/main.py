@@ -178,10 +178,9 @@ class WorldStore:
         self.conn = None
         self.db_mode = "memory"
 
-        self.phase: str = "calm"
-        self.tension: float = 0.0
         self.day_count: int = 1
-        self.resources: dict[str, int] = {"wood": 4, "stone": 2, "food": 12}
+        self.hour: float = 9.0  # 0..24 real simulated day/night clock
+        self.resources: dict[str, int] = {"wood": 4, "stone": 2, "food": 14}
         self.unlocked_buildings: list[str] = []
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
@@ -198,15 +197,16 @@ class WorldStore:
         start_nodes = ["house1", "hub", "west", "east"]
         for i, raw in enumerate(self.config["npcs"]):
             nd = start_nodes[i % len(start_nodes)]
-            sx, sy = NODES[nd]
+            sx, sy = self._slot_pos(nd, i)
             self.npcs[raw["id"]] = {
                 "npc_id": raw["id"],
+                "slot": i,
                 "name": raw["name"],
                 "role": raw["role"],
                 "color": raw["color"],
-                "hunger": random.uniform(15, 38),
-                "energy": random.uniform(68, 95),
-                "mood": random.uniform(72, 95),
+                "hunger": random.uniform(12, 32),
+                "energy": random.uniform(70, 95),
+                "mood": random.uniform(75, 95),
                 "credits": 20,
                 "x": sx,
                 "y": sy,
@@ -215,9 +215,11 @@ class WorldStore:
                 "pending_action": None,
                 "pending_target": None,
                 "moving": False,
+                "slow": False,
                 "current_action": "idle",
                 "task_label": "En la aldea",
                 "wait_ticks": random.randint(4, 14),
+                "action_progress": 0.0,
                 "bubble": "",
                 "bubble_ticks": 0,
                 "speech": "",
@@ -227,6 +229,13 @@ class WorldStore:
                 "skill_xp": {"tala": 0, "canteria": 0, "agricultura": 0, "comercio": 0, "construccion": 0},
                 "level": 1,
             }
+
+    def _slot_pos(self, node: str, slot: int) -> tuple[float, float]:
+        bx, by = NODES[node]
+        # Fan NPCs slightly apart so they never stack on top of each other
+        offsets = [(-0.022, 0.0), (0.022, 0.0), (-0.011, 0.024), (0.011, 0.024)]
+        ox, oy = offsets[slot % len(offsets)]
+        return (bx + ox, by + oy)
 
     def connect_db(self) -> None:
         if not DATABASE_URL or psycopg is None:
@@ -271,19 +280,18 @@ class WorldStore:
             VALUES (%s, %s, %s, %s)
             ON CONFLICT (world_id) DO NOTHING
             """,
-            (self.world_id, self.phase, self.tension, self.day_count),
+            (self.world_id, "calm", 0.0, self.day_count),
         )
         ws = self.conn.execute(
-            "SELECT phase, tension, day_count, external_signal FROM world_state WHERE world_id = %s",
+            "SELECT day_count, external_signal FROM world_state WHERE world_id = %s",
             (self.world_id,),
         ).fetchone()
         if ws:
-            self.phase = ws["phase"]
-            self.tension = float(ws["tension"])
             self.day_count = int(ws["day_count"])
             sig = ws["external_signal"]
             if isinstance(sig, dict):
                 self.external_signal = sig
+                self.hour = float(sig.get("hour", self.hour))
                 if isinstance(sig.get("resources"), dict):
                     self.resources = {k: int(v) for k, v in sig["resources"].items()}
                 if isinstance(sig.get("unlocked_buildings"), list):
@@ -380,14 +388,15 @@ class WorldStore:
             sig = dict(self.external_signal) if isinstance(self.external_signal, dict) else {}
             sig["resources"] = self.resources
             sig["unlocked_buildings"] = self.unlocked_buildings
+            sig["hour"] = round(self.hour, 2)
             self.external_signal = sig
             self.conn.execute(
                 """
                 UPDATE world_state
-                SET phase=%s, tension=%s, day_count=%s, external_signal=%s, updated_at=NOW()
+                SET phase='calm', tension=0, day_count=%s, external_signal=%s, updated_at=NOW()
                 WHERE world_id=%s
                 """,
-                (self.phase, self.tension, self.day_count, Jsonb(sig) if Jsonb else None, self.world_id),
+                (self.day_count, Jsonb(sig) if Jsonb else None, self.world_id),
             )
             for n in self.npcs.values():
                 self.conn.execute(
@@ -422,43 +431,36 @@ class WorldStore:
             self._persist_event(n["npc_id"], "level_up", skill, value=cur + 1, message=f"⭐ {n['name']} subió {skill} a nivel {cur + 1}")
 
     def _assign_next_task(self, n: dict[str, Any]) -> None:
+        is_night = self.hour >= 21.5 or self.hour < 5.5
+        # Priority 1: survival needs (hungry/tired CANNOT work or play!)
+        if n["hunger"] > 62 and self.resources["food"] > 0:
+            n["pending_action"] = "eat"
+            n["path"] = find_path(n["node"], "house1")[1:]
+            n["task_label"] = "Hambriento → a comer"
+            return
+        if n["energy"] < 28 or (is_night and n["energy"] < 85):
+            dest = "house2" if ("house2" in self.unlocked_buildings and n["slot"] % 2 == 1) else "house1"
+            n["pending_action"] = "sleep"
+            n["path"] = find_path(n["node"], dest)[1:]
+            n["task_label"] = "Cansado → a dormir" if not is_night else "Noche → a dormir"
+            return
+
+        # Priority 2: construct next building as soon as resources suffice
         nxt = self._next_building()
-        # Priority 1: construct next building as soon as resources suffice!
-        if nxt and self.phase != "ruins" and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
+        if nxt and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
             dest = nxt["id"] if nxt["id"] in NODES else "hub"
             n["pending_action"] = "build"
             n["pending_target"] = nxt["id"]
             n["path"] = find_path(n["node"], dest)[1:]
-            n["task_label"] = f"Yendo a construir {nxt['name']}"
+            n["task_label"] = f"Construir {nxt['name']}"
             return
 
-        # Priority 2: survival needs
-        if n["hunger"] > 65 and self.resources["food"] > 0:
-            dest = "house1"
-            n["pending_action"] = "eat"
-            n["path"] = find_path(n["node"], dest)[1:]
-            n["task_label"] = "Yendo a comer"
-            return
-        if n["energy"] < 28:
-            dest = "house2" if ("house2" in self.unlocked_buildings and random.random() < 0.5) else "house1"
-            n["pending_action"] = "sleep"
-            n["path"] = find_path(n["node"], dest)[1:]
-            n["task_label"] = "Yendo a descansar"
-            return
-
-        # Priority 3: conflict when tension high
-        if self.tension >= 58 and random.random() < 0.35:
-            n["pending_action"] = "attack"
-            n["path"] = find_path(n["node"], "hub")[1:]
-            n["task_label"] = "Alterado hacia la plaza"
-            return
-
-        # Priority 4: Age of Empires gathering weighted by what's needed for next building!
-        w_chop = 1.6 + (2.0 if nxt and self.resources["wood"] < nxt["wood"] else 0.0)
-        w_mine = 1.2 + (2.2 if nxt and self.resources["stone"] < nxt["stone"] else 0.0)
-        w_farm = (1.9 if self.resources["food"] < 15 else 1.1) if "farm" in self.unlocked_buildings else 0.0
+        # Priority 3: Age of Empires gathering weighted by what's needed
+        w_chop = 1.6 + (2.2 if nxt and self.resources["wood"] < nxt["wood"] else 0.0)
+        w_mine = 1.2 + (2.4 if nxt and self.resources["stone"] < nxt["stone"] else 0.0)
+        w_farm = (2.0 if self.resources["food"] < 14 else 1.1) if "farm" in self.unlocked_buildings else 0.0
         w_trade = 1.4 if "market" in self.unlocked_buildings else 0.0
-        w_chat = 1.1
+        w_chat = 0.9 if not is_night else 0.2
 
         choices = [("chop", w_chop), ("mine", w_mine), ("farm", w_farm), ("trade", w_trade), ("chat", w_chat)]
         choices = [(k, w) for k, w in choices if w > 0]
@@ -555,7 +557,7 @@ class WorldStore:
         elif act == "chat":
             others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
             target = random.choice(others) if others else None
-            pair = random.choice(SOCIAL_LINES.get(self.phase, SOCIAL_LINES["calm"]))
+            pair = random.choice(SOCIAL_LINES["calm"])
             n["mood"] = clamp(n["mood"] + 8)
             n["speech"] = pair[0]
             n["speech_ticks"] = 22
@@ -565,33 +567,23 @@ class WorldStore:
                 target["speech_ticks"] = 22
                 target["mood"] = clamp(target["mood"] + 6)
             self._persist_event(n["npc_id"], "chat", "plaza", target["npc_id"] if target else None, value=1, message=f"{n['name']}: \"{pair[0]}\"")
-        elif act == "attack":
-            others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-            target = random.choice(others) if others else None
-            pair = random.choice(SOCIAL_LINES["conflict"])
-            n["speech"] = pair[0]
-            n["speech_ticks"] = 22
-            if target:
-                target["mood"] = clamp(target["mood"] - 16)
-                target["hit_flash"] = 14
-                target["speech"] = pair[1]
-                target["speech_ticks"] = 22
-            self.tension = clamp(self.tension + random.uniform(3.0, 5.5))
-            self.phase = compute_phase(self.tension)
-            self._persist_event(n["npc_id"], "attack", "plaza", target["npc_id"] if target else None, value=round(self.tension, 1), message=f"{n['name']} discutió en la plaza")
 
     async def step(self) -> None:
         async with self._lock:
             if self.paused:
                 return
             self.tick_count += 1
-            if self.tick_count % 280 == 0:
+            # Advance simulated day/night clock smoothly (visible at 1x, fast at 4x/8x!)
+            self.hour += 0.022 * self.speed
+            if self.hour >= 24.0:
+                self.hour -= 24.0
                 self.day_count += 1
 
             dt_scale = TICK_SECONDS / 0.7
             for n in self.npcs.values():
-                n["hunger"] = clamp(n["hunger"] + 0.45 * self.speed * dt_scale)
-                n["energy"] = clamp(n["energy"] - 0.30 * self.speed * dt_scale)
+                n["hunger"] = clamp(n["hunger"] + 0.55 * self.speed * dt_scale)
+                n["energy"] = clamp(n["energy"] - 0.42 * self.speed * dt_scale)
+                n["slow"] = n["hunger"] > 65 or n["energy"] < 28
                 if n["bubble_ticks"] > 0:
                     n["bubble_ticks"] -= 1
                 if n["speech_ticks"] > 0:
@@ -599,14 +591,15 @@ class WorldStore:
                 if n["hit_flash"] > 0:
                     n["hit_flash"] -= 1
 
-                # Follow road waypoint path strictly!
+                # Follow road waypoint path strictly (hungry/tired move noticeably slower!)
                 if n["path"]:
                     nxt_node = n["path"][0]
-                    tx, ty = NODES[nxt_node]
+                    tx, ty = self._slot_pos(nxt_node, n["slot"])
                     dx = tx - n["x"]
                     dy = ty - n["y"]
                     dist = (dx * dx + dy * dy) ** 0.5
-                    step_len = 0.0082 * self.speed
+                    speed_mult = 0.46 if n["slow"] else 1.0
+                    step_len = 0.0085 * self.speed * speed_mult
                     if dist > step_len:
                         n["x"] += (dx / dist) * step_len
                         n["y"] += (dy / dist) * step_len
@@ -618,7 +611,7 @@ class WorldStore:
                         if not n["path"]:
                             n["moving"] = False
                             self._finish_action(n)
-                            n["wait_ticks"] = random.randint(16, 28)
+                            n["wait_ticks"] = max(8, int(28 / max(1.0, self.speed * 0.5)))
                 else:
                     n["moving"] = False
                     if n["wait_ticks"] > 0:
@@ -635,20 +628,12 @@ class WorldStore:
             n = self.npcs.get(npc_id)
             if not n:
                 raise HTTPException(status_code=404, detail="NPC not found")
-            n["mood"] = clamp(n["mood"] - 14)
-            n["hit_flash"] = 14
-            n["bubble"] = "😠"
-            n["bubble_ticks"] = 22
-            n["speech"] = random.choice(["¡Eh, para!", "¡Déjame trabajar!", "¿Qué haces?"])
-            n["speech_ticks"] = 22
-            self.tension = clamp(self.tension + random.uniform(4.5, 7.5))
-            old_phase = self.phase
-            self.phase = compute_phase(self.tension)
-            msg = f"Molestaste a {n['name']} (tensión {round(self.tension)}%)"
-            if self.phase != old_phase:
-                msg += f" → fase {self.phase.upper()}"
-            self._persist_event(n["npc_id"], "disturb", None, value=round(self.tension, 1), message=msg)
-            self._persist_state()
+            n["mood"] = clamp(n["mood"] + 6)
+            n["bubble"] = "👋"
+            n["bubble_ticks"] = 20
+            n["speech"] = random.choice(["¡Hola!", "¿Necesitas ayuda?", "¡Seguimos trabajando!"])
+            n["speech_ticks"] = 20
+            self._persist_event(n["npc_id"], "chat", None, value=1, message=f"Saludaste a {n['name']}")
             await self._broadcast()
             return self.snapshot()
 
@@ -657,9 +642,6 @@ class WorldStore:
             sig = dict(self.external_signal) if isinstance(self.external_signal, dict) else {}
             sig["last_stimulus"] = {"source": body.source, "kind": body.kind, "value": body.value, "message": body.message}
             self.external_signal = sig
-            if body.tension_delta:
-                self.tension = clamp(self.tension + body.tension_delta)
-                self.phase = compute_phase(self.tension)
             msg = body.message or f"Señal {body.source}/{body.kind}: {body.value}"
             self._persist_event("system", "stimulus", None, value=body.value, message=msg)
             self._persist_state()
@@ -667,6 +649,8 @@ class WorldStore:
             return self.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
+        hh = int(self.hour)
+        mm = int((self.hour - hh) * 60)
         return {
             "world": {
                 "world_id": self.world_id,
@@ -676,12 +660,12 @@ class WorldStore:
                 "palette": self.config["palette"],
             },
             "state": {
-                "phase": self.phase,
-                "tension": round(self.tension, 1),
                 "resources": self.resources,
                 "unlocked_buildings": self.unlocked_buildings,
                 "next_building": self._next_building(),
                 "day_count": self.day_count,
+                "hour": round(self.hour, 2),
+                "clock": f"{hh:02d}:{mm:02d}",
                 "paused": self.paused,
                 "speed": self.speed,
                 "db_mode": self.db_mode,
@@ -762,7 +746,7 @@ async def sim_control(body: SimControlBody) -> dict[str, Any]:
     if body.paused is not None:
         store.paused = body.paused
     if body.speed is not None:
-        store.speed = max(0.5, min(4.0, body.speed))
+        store.speed = max(1.0, min(8.0, body.speed))
     await store._broadcast()
     return store.snapshot()
 

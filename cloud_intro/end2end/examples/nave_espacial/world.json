@@ -1,8 +1,8 @@
 {
-  "world_id": "aldea-sakura-01",
-  "name": "Aldea Sakura · EDEM",
+  "world_id": "aldea-valle-01",
+  "name": "Aldea del Valle · EDEM",
   "theme": "village",
-  "grid": { "width": 22, "height": 13 },
+  "grid": { "width": 32, "height": 19 },
   "palette": {
     "sky_day": "#5f9e3d",
     "sky_sunset": "#4a2335",
@@ -10,13 +10,13 @@
     "floor_a": "#5f9e3d",
     "floor_b": "#559136",
     "grid_line": "rgba(255,255,255,0.05)",
-    "accent": "#fb7185"
+    "accent": "#22c55e"
   },
   "zones": [],
   "npcs": [
-    { "id": "npc_1", "name": "Kenji", "role": "Samurái",     "color": "#38bdf8", "x": 0.45, "y": 0.48 },
-    { "id": "npc_2", "name": "Sora",  "role": "Exploradora", "color": "#60a5fa", "x": 0.34, "y": 0.62 },
-    { "id": "npc_3", "name": "Mori",  "role": "Mercader",    "color": "#4ade80", "x": 0.66, "y": 0.56 },
-    { "id": "npc_4", "name": "Akane", "role": "Cocinera",    "color": "#fb7185", "x": 0.52, "y": 0.44 }
+    { "id": "npc_1", "name": "Lucía",  "role": "Panadera",    "color": "#38bdf8", "x": 0.25, "y": 0.37 },
+    { "id": "npc_2", "name": "Mateo",  "role": "Carpintero",  "color": "#60a5fa", "x": 0.67, "y": 0.69 },
+    { "id": "npc_3", "name": "Sofía",  "role": "Agricultora", "color": "#4ade80", "x": 0.25, "y": 0.70 },
+    { "id": "npc_4", "name": "Carlos", "role": "Comerciante", "color": "#fb7185", "x": 0.50, "y": 0.70 }
   ]
 }

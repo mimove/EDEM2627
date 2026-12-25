@@ -55,47 +55,47 @@ ACTION_EMOJI = {
 
 SOCIAL_LINES = {
     "calm": [
-        ("¿Café?", "¡Siempre!"),
-        ("Todo estable.", "Da gusto hoy."),
-        ("Qué vistas.", "Brutal nebulosa."),
-        ("¿Cenamos luego?", "Yo invito."),
-        ("Plantas creciendo.", "Huele genial."),
-        ("Buen turno.", "A seguir así."),
+        ("¿Tomamos café?", "¡Ahora mismo!"),
+        ("Qué buen día hace.", "Ideal para pasear."),
+        ("¿Cómo va el huerto?", "Crecen muy bien."),
+        ("¿Comemos en la taberna?", "Yo invito."),
+        ("El pan huele genial.", "Acaba de salir."),
+        ("¿Viste al cerdito?", "Anda por la plaza."),
     ],
     "tense": [
-        ("¿Oíste ese ruido?", "Suena en el core."),
-        ("Falta stock.", "Habrá que racionar."),
-        ("Demasiada presión.", "Respira hondo."),
-        ("No me fío hoy.", "Vamos con calma."),
+        ("Falta leña.", "Habrá que ahorrar."),
+        ("Sube el precio del pan.", "No es justo."),
+        ("Demasiada discusión.", "Calma, vecinos."),
+        ("El taller va atrasado.", "Vamos a ayudar."),
     ],
     "conflict": [
         ("¡Es culpa tuya!", "¡No me culpes!"),
-        ("¡Aléjate ya!", "¡Compórtate!"),
-        ("¡Alerta roja!", "¡Todos al puente!"),
+        ("¡Sal de mi camino!", "¡Compórtate!"),
+        ("¡Se armó el lío!", "¡Todos a la plaza!"),
         ("Basta de excusas.", "Esto se rompe."),
     ],
     "ruins": [
-        ("No queda casi nada.", "Sobrevivir…"),
-        ("Humo por todos lados.", "Aguanta."),
-        ("¿Habrá rescate?", "Lo dudo."),
+        ("No queda casi nada.", "Toca empezar de cero."),
+        ("Humo en la plaza.", "Aguanta, vecino."),
+        ("Qué pena de aldea.", "Solo cenizas…"),
     ],
 }
 
-TRADE_ITEMS = ["café estelar", "ración", "célula O2", "batería", "semilla", "herramienta", "filtro"]
+TRADE_ITEMS = ["pan caliente", "café", "manzanas", "miel", "madera", "herramienta", "flores"]
 
-# Normalized map anchors (0..1 x, 0..1 y) matching the illustrated 16:9 deck
+# Normalized map anchors (0..1 x, 0..1 y) matching the 32x19 village clearing
 DEFAULT_ANCHORS = {
-    "eat":     [(0.28, 0.34), (0.32, 0.35), (0.36, 0.34)],
-    "coffee":  [(0.25, 0.29), (0.31, 0.28)],
-    "sleep":   [(0.60, 0.31), (0.67, 0.31), (0.74, 0.31)],
-    "garden":  [(0.23, 0.50), (0.27, 0.50), (0.31, 0.50)],
-    "pilot":   [(0.78, 0.50), (0.73, 0.50), (0.50, 0.40)],
-    "chat":    [(0.43, 0.50), (0.57, 0.50), (0.50, 0.61), (0.50, 0.33)],
-    "trade":   [(0.26, 0.70), (0.33, 0.72), (0.39, 0.69)],
-    "workout": [(0.60, 0.69), (0.68, 0.70), (0.74, 0.68)],
-    "repair":  [(0.75, 0.70), (0.55, 0.55), (0.45, 0.55)],
-    "read":    [(0.64, 0.49), (0.36, 0.49)],
-    "play":    [(0.49, 0.68), (0.51, 0.26)],
+    "eat":     [(0.23, 0.36), (0.26, 0.38), (0.29, 0.36)],   # Taberna (NW)
+    "coffee":  [(0.22, 0.35), (0.27, 0.35)],                 # Terraza café (NW)
+    "sleep":   [(0.71, 0.34), (0.76, 0.35), (0.80, 0.34)],   # Casas / Posada (NE)
+    "garden":  [(0.20, 0.69), (0.25, 0.72), (0.30, 0.69)],   # Huerto (SW)
+    "pilot":   [(0.50, 0.50), (0.47, 0.52), (0.53, 0.52)],   # Ayuntamiento / Plaza
+    "chat":    [(0.46, 0.49), (0.54, 0.49), (0.50, 0.56), (0.49, 0.44)], # Plaza central
+    "trade":   [(0.45, 0.70), (0.50, 0.72), (0.55, 0.70)],   # Mercado (S)
+    "workout": [(0.74, 0.68), (0.79, 0.70), (0.77, 0.64)],   # Zona entreno (SE)
+    "repair":  [(0.66, 0.68), (0.69, 0.71), (0.64, 0.65)],   # Taller (SE)
+    "read":    [(0.38, 0.34), (0.42, 0.35)],                 # Biblioteca / Mirador (N)
+    "play":    [(0.57, 0.35), (0.61, 0.36)],                 # Jardín norte
 }
 
 
@@ -419,58 +419,60 @@ class WorldStore:
             n["hunger"] = clamp(n["hunger"] - random.uniform(28, 42))
             n["mood"] = clamp(n["mood"] + 6)
             n["credits"] = max(0, n["credits"] - 8)
-            n["task_label"] = "Comiendo"
-            self._persist_event(n["npc_id"], "eat", "cantina", value=-8, message=f"{n['name']} comió (-8 cr)")
+            n["task_label"] = "Comiendo en la taberna"
+            self._persist_event(n["npc_id"], "eat", "taberna", value=-8, message=f"{n['name']} comió en la taberna (-8)")
         elif action == "coffee":
             n["energy"] = clamp(n["energy"] + 20)
             n["mood"] = clamp(n["mood"] + 5)
-            n["speech"] = "Mmm, café recién hecho"
+            n["speech"] = "Qué buen café"
             n["speech_ticks"] = 18
             n["task_label"] = "Tomando café"
-            self._persist_event(n["npc_id"], "coffee", "cantina", value=20, message=f"{n['name']} tomó un café")
+            self._persist_event(n["npc_id"], "coffee", "taberna", value=20, message=f"{n['name']} tomó un café")
         elif action == "sleep":
             n["energy"] = clamp(n["energy"] + random.uniform(35, 50))
             n["mood"] = clamp(n["mood"] + 4)
-            n["task_label"] = "Descansando"
-            self._persist_event(n["npc_id"], "sleep", "capsulas", value=1, message=f"{n['name']} descansó")
+            n["task_label"] = "Descansando en casa"
+            self._persist_event(n["npc_id"], "sleep", "casas", value=1, message=f"{n['name']} descansó en casa")
         elif action == "workout":
             n["energy"] = clamp(n["energy"] - 14)
             n["hunger"] = clamp(n["hunger"] + 10)
             n["mood"] = clamp(n["mood"] + 11)
             n["task_label"] = "Entrenando"
-            self._persist_event(n["npc_id"], "workout", "gym", value=11, message=f"{n['name']} entrenó (+ánimo)")
+            self._persist_event(n["npc_id"], "workout", "entrenamiento", value=11, message=f"{n['name']} entrenó (+ánimo)")
         elif action == "garden":
             n["mood"] = clamp(n["mood"] + 9)
             n["credits"] += 4
-            n["speech"] = "Regando brotes"
+            n["speech"] = "Regando el huerto"
             n["speech_ticks"] = 16
-            n["task_label"] = "Cuidando plantas"
-            self._persist_event(n["npc_id"], "garden", "invernadero", value=4, message=f"{n['name']} cuidó el invernadero")
+            n["task_label"] = "Trabajando en el huerto"
+            self._persist_event(n["npc_id"], "garden", "huerto", value=4, message=f"{n['name']} cuidó el huerto (+4)")
         elif action == "repair":
             n["energy"] = clamp(n["energy"] - 8)
             n["credits"] += 12
-            n["speech"] = "Ajustando válvulas"
+            n["speech"] = "Arreglando madera"
             n["speech_ticks"] = 16
-            n["task_label"] = "Reparando sistemas"
-            self._persist_event(n["npc_id"], "repair", "taller", value=12, message=f"{n['name']} revisó el reactor (+12 cr)")
+            n["task_label"] = "En el taller"
+            self._persist_event(n["npc_id"], "repair", "taller", value=12, message=f"{n['name']} trabajó en el taller (+12)")
         elif action == "pilot":
             n["mood"] = clamp(n["mood"] + 4)
-            n["speech"] = "Rumbo estable"
+            n["speech"] = "Todo en orden"
             n["speech_ticks"] = 16
-            n["task_label"] = "En el puente"
-            self._persist_event(n["npc_id"], "pilot", "puente", value=1, message=f"{n['name']} revisó navegación")
+            n["task_label"] = "Paseando por la plaza"
+            self._persist_event(n["npc_id"], "pilot", "plaza", value=1, message=f"{n['name']} revisó la plaza")
         elif action == "read":
             n["energy"] = clamp(n["energy"] + 8)
             n["mood"] = clamp(n["mood"] + 7)
+            n["speech"] = "Buena lectura"
+            n["speech_ticks"] = 16
             n["task_label"] = "Leyendo"
-            self._persist_event(n["npc_id"], "read", "observatorio", value=1, message=f"{n['name']} leyó informes")
+            self._persist_event(n["npc_id"], "read", "biblioteca", value=1, message=f"{n['name']} estuvo leyendo")
         elif action == "play":
             n["mood"] = clamp(n["mood"] + 12)
             n["energy"] = clamp(n["energy"] - 5)
-            n["speech"] = "¡Récord nuevo!"
+            n["speech"] = "¡Qué buena tarde!"
             n["speech_ticks"] = 16
-            n["task_label"] = "Jugando"
-            self._persist_event(n["npc_id"], "play", "sala_comun", value=12, message=f"{n['name']} jugó un rato")
+            n["task_label"] = "En el jardín"
+            self._persist_event(n["npc_id"], "play", "jardin", value=12, message=f"{n['name']} se relajó en el jardín")
         elif action == "trade":
             item = random.choice(TRADE_ITEMS)
             delta = random.randint(10, 26)
@@ -480,8 +482,8 @@ class WorldStore:
                 n["inventory"].append(item)
             n["speech"] = f"Vendí {item}"
             n["speech_ticks"] = 18
-            n["task_label"] = f"Comerciando ({item})"
-            self._persist_event(n["npc_id"], "trade", "bazar", value=delta, message=f"{n['name']} vendió {item} (+{delta} cr)")
+            n["task_label"] = f"En el mercado ({item})"
+            self._persist_event(n["npc_id"], "trade", "mercado", value=delta, message=f"{n['name']} vendió {item} (+{delta})")
         elif action == "chat":
             if target is None:
                 others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
@@ -500,7 +502,7 @@ class WorldStore:
                 n["relations"][target["npc_id"]] = n["relations"].get(target["npc_id"], 0) + 1
                 target["relations"][n["npc_id"]] = target["relations"].get(n["npc_id"], 0) + 1
             msg = f"{n['name']} → {target['name']}: \"{pair[0]}\"" if target else f"{n['name']} saludó"
-            self._persist_event(n["npc_id"], "chat", "puente", target["npc_id"] if target else None, value=1, message=msg)
+            self._persist_event(n["npc_id"], "chat", "plaza", target["npc_id"] if target else None, value=1, message=msg)
         elif action == "attack":
             if target is None:
                 others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
@@ -522,7 +524,7 @@ class WorldStore:
             self.tension = clamp(self.tension + random.uniform(2.5, 4.8))
             self.phase = compute_phase(self.tension)
             msg = f"{n['name']} discutió con {target['name']}" if target else f"{n['name']} perdió los nervios"
-            self._persist_event(n["npc_id"], "attack", "puente", target["npc_id"] if target else None, value=round(self.tension, 1), message=msg)
+            self._persist_event(n["npc_id"], "attack", "plaza", target["npc_id"] if target else None, value=round(self.tension, 1), message=msg)
 
     async def step(self) -> None:
         async with self._lock:

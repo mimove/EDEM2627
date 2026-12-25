@@ -1,496 +1,532 @@
 (() => {
-  const canvas = document.getElementById('worldCanvas');
-  const ctx = canvas.getContext('2d');
+  const mount = document.getElementById('sceneMount');
+  const labelLayer = document.getElementById('labelLayer');
 
+  // ==================== THREE.JS SCENE ====================
+  const scene = new THREE.Scene();
+  scene.background = new THREE.Color(0x040914);
+  scene.fog = new THREE.FogExp2(0x040914, 0.011);
+
+  const camera = new THREE.PerspectiveCamera(40, window.innerWidth / window.innerHeight, 0.1, 220);
+  const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setSize(window.innerWidth, window.innerHeight);
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.toneMapping = THREE.ACESFilmicToneMapping;
+  renderer.toneMappingExposure = 1.18;
+  mount.appendChild(renderer.domElement);
+
+  // Orbit state (lightweight, offline, zero extra CDN plugins)
+  let camYaw = 0.0;
+  let camPitch = 0.86;
+  let camDist = 28.5;
+  let dragging = false;
+  let dragMoved = false;
+  let lastX = 0, lastY = 0;
+
+  function updateCamera() {
+    const targetX = window.innerWidth > 900 ? 2.4 : 0;
+    const x = targetX + Math.sin(camYaw) * Math.cos(camPitch) * camDist;
+    const y = Math.sin(camPitch) * camDist;
+    const z = Math.cos(camYaw) * Math.cos(camPitch) * camDist;
+    camera.position.set(x, y, z);
+    camera.lookAt(targetX, 0.5, 0);
+  }
+  updateCamera();
+
+  mount.addEventListener('pointerdown', e => {
+    dragging = true;
+    dragMoved = false;
+    lastX = e.clientX;
+    lastY = e.clientY;
+  });
+  window.addEventListener('pointermove', e => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    if (Math.hypot(dx, dy) > 3) dragMoved = true;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(0.42, Math.min(1.28, camPitch + dy * 0.006));
+    lastX = e.clientX;
+    lastY = e.clientY;
+    updateCamera();
+  });
+  window.addEventListener('pointerup', () => { dragging = false; });
+  mount.addEventListener('wheel', e => {
+    e.preventDefault();
+    camDist = Math.max(15, Math.min(46, camDist + e.deltaY * 0.02));
+    updateCamera();
+  }, { passive: false });
+
+  document.getElementById('btnCam').onclick = () => {
+    camYaw = 0.0; camPitch = 0.86; camDist = 28.5;
+    updateCamera();
+  };
+
+  window.addEventListener('resize', () => {
+    camera.aspect = window.innerWidth / window.innerHeight;
+    camera.updateProjectionMatrix();
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    updateCamera();
+  });
+
+  // ==================== LIGHTS ====================
+  const hemiLight = new THREE.HemisphereLight(0x9bd2ff, 0x1e1b2e, 0.72);
+  scene.add(hemiLight);
+
+  const keyLight = new THREE.DirectionalLight(0xeef6ff, 1.35);
+  keyLight.position.set(16, 26, 14);
+  keyLight.castShadow = true;
+  keyLight.shadow.mapSize.set(2048, 2048);
+  keyLight.shadow.camera.near = 4;
+  keyLight.shadow.camera.far = 70;
+  keyLight.shadow.camera.left = -20;
+  keyLight.shadow.camera.right = 20;
+  keyLight.shadow.camera.top = 18;
+  keyLight.shadow.camera.bottom = -18;
+  keyLight.shadow.bias = -0.0005;
+  scene.add(keyLight);
+
+  const rimLight = new THREE.DirectionalLight(0x6366f1, 0.55);
+  rimLight.position.set(-18, 12, -16);
+  scene.add(rimLight);
+
+  const coreLight = new THREE.PointLight(0x38bdf8, 4.2, 16, 1.4);
+  coreLight.position.set(0, 2.8, 0);
+  scene.add(coreLight);
+
+  const cantinaLight = new THREE.PointLight(0xfbbf24, 3.0, 12, 1.4);
+  cantinaLight.position.set(-6.5, 3.2, -3.8);
+  scene.add(cantinaLight);
+
+  const marketLight = new THREE.PointLight(0xf59e0b, 2.6, 11, 1.4);
+  marketLight.position.set(-6.5, 3.0, 4.0);
+  scene.add(marketLight);
+
+  const alertLight = new THREE.PointLight(0xef4444, 0, 26, 1.2);
+  alertLight.position.set(0, 5.5, 0);
+  scene.add(alertLight);
+
+  // ==================== WORLD HELPERS ====================
+  let worldBuilt = false;
+  let worldTheme = 'spaceship';
+  let animObjects = { rings: [], thrusters: [], pods: [], embers: null, planet: null };
+  let npcMeshes = {};
+  let labelEls = {};
   let snapshot = null;
-  let smoothNpcs = {};
-  let ripples = [];
-  let particles = [];
-  let stars = [];
   let lightModes = ['auto', 'day', 'sunset', 'night'];
   let lightIdx = 0;
-  let lastW = 0, lastH = 0;
-  let lastFrameMs = performance.now();
 
-  let deckImg = null;
-  let deckSrc = '';
-  let deckReady = false;
-
-  function resize() {
-    const dpr = Math.min(window.devicePixelRatio || 1, 2);
-    lastW = window.innerWidth;
-    lastH = window.innerHeight;
-    canvas.width = Math.floor(lastW * dpr);
-    canvas.height = Math.floor(lastH * dpr);
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    if (!stars.length) {
-      for (let i = 0; i < 120; i++) {
-        stars.push({
-          x: Math.random(),
-          y: Math.random(),
-          r: 0.5 + Math.random() * 1.8,
-          a: 0.25 + Math.random() * 0.75,
-          s: 0.4 + Math.random() * 1.4,
-          col: ['#e0f2fe', '#fef9c3', '#bae6fd', '#f5d0fe'][i % 4],
-        });
-      }
-    }
-  }
-  window.addEventListener('resize', resize);
-  resize();
-
-  function ensureDeckImage(url) {
-    if (!url || url === deckSrc) return;
-    deckSrc = url;
-    deckReady = false;
-    const img = new Image();
-    img.onload = () => { deckImg = img; deckReady = true; };
-    img.onerror = () => { deckReady = false; };
-    img.src = url + '?v=1';
-  }
-
-  function getLightingMode() {
-    const m = lightModes[lightIdx];
-    if (m !== 'auto') return m;
-    const h = new Date().getHours();
-    if (h >= 8 && h < 18) return 'day';
-    if (h >= 18 && h < 21) return 'sunset';
-    return 'night';
-  }
-
-  function getDeckRect() {
-    const sidePad = lastW > 900 ? 276 : 0;
-    const availW = lastW - sidePad;
-    const availH = lastH;
-    const imgRatio = (deckReady && deckImg) ? (deckImg.naturalWidth / deckImg.naturalHeight) : (16 / 9);
-    let dw = availW;
-    let dh = dw / imgRatio;
-    if (dh > availH) {
-      dh = availH;
-      dw = dh * imgRatio;
-    }
-    // Slight overscan zoom so diorama fills generously
-    const zoom = 1.04;
-    dw *= zoom;
-    dh *= zoom;
-    const dx = (availW - dw) * 0.5;
-    const dy = (availH - dh) * 0.5 + 14;
-    return { x: dx, y: dy, w: dw, h: dh };
-  }
-
-  function toScreen(nx, ny, rect) {
+  function normToWorld(nx, ny) {
+    // Map backend normalized 0.18..0.80 x, 0.20..0.78 y -> 3D floor (-10..10 x, -6..6 z)
     return {
-      x: rect.x + nx * rect.w,
-      y: rect.y + ny * rect.h,
+      x: ((nx - 0.5) / 0.62) * 19.0,
+      z: ((ny - 0.5) / 0.58) * 11.4,
     };
   }
 
-  function drawBackdrop(t, world, state) {
-    const mode = getLightingMode();
-    const grad = ctx.createRadialGradient(lastW * 0.36, lastH * 0.3, 30, lastW * 0.4, lastH * 0.5, Math.max(lastW, lastH) * 0.9);
-    if (state.phase === 'conflict') {
-      grad.addColorStop(0, '#31101a');
-      grad.addColorStop(1, '#050307');
-    } else if (state.phase === 'ruins') {
-      grad.addColorStop(0, '#1f1b1a');
-      grad.addColorStop(1, '#050506');
-    } else if (mode === 'sunset') {
-      grad.addColorStop(0, '#231333');
-      grad.addColorStop(1, '#04060e');
-    } else {
-      grad.addColorStop(0, '#09182e');
-      grad.addColorStop(1, '#02040a');
-    }
-    ctx.fillStyle = grad;
-    ctx.fillRect(0, 0, lastW, lastH);
-
-    // Twinkling ambient stars
-    stars.forEach((st, i) => {
-      const tw = 0.4 + 0.6 * Math.sin(t * st.s + i * 1.9);
-      ctx.globalAlpha = st.a * tw * 0.85;
-      ctx.fillStyle = st.col;
-      ctx.beginPath();
-      ctx.arc(st.x * lastW, st.y * lastH, st.r, 0, Math.PI * 2);
-      ctx.fill();
+  function makeBox(w, h, d, color, opts = {}) {
+    const mat = new THREE.MeshStandardMaterial({
+      color,
+      roughness: opts.roughness ?? 0.55,
+      metalness: opts.metalness ?? 0.25,
+      emissive: opts.emissive ?? 0x000000,
+      emissiveIntensity: opts.emissiveIntensity ?? 0,
+      transparent: opts.transparent ?? false,
+      opacity: opts.opacity ?? 1,
     });
-    ctx.globalAlpha = 1;
+    const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat);
+    m.castShadow = opts.castShadow ?? true;
+    m.receiveShadow = opts.receiveShadow ?? true;
+    return m;
   }
 
-  function drawDeck(rect, world, state, t) {
-    if (deckReady && deckImg) {
-      ctx.save();
-      ctx.drawImage(deckImg, rect.x, rect.y, rect.w, rect.h);
+  function buildBackdrop(isSpace) {
+    // Starfield
+    const count = 900;
+    const pos = new Float32Array(count * 3);
+    const cols = new Float32Array(count * 3);
+    const palette = [new THREE.Color(0xe0f2fe), new THREE.Color(0xfef3c7), new THREE.Color(0xc4b5fd), new THREE.Color(0x7dd3fc)];
+    for (let i = 0; i < count; i++) {
+      const r = 42 + Math.random() * 68;
+      const th = Math.random() * Math.PI * 2;
+      const ph = Math.acos(2 * Math.random() - 1);
+      pos[i * 3] = r * Math.sin(ph) * Math.cos(th);
+      pos[i * 3 + 1] = r * Math.cos(ph);
+      pos[i * 3 + 2] = r * Math.sin(ph) * Math.sin(th);
+      const c = palette[i % palette.length];
+      cols[i * 3] = c.r; cols[i * 3 + 1] = c.g; cols[i * 3 + 2] = c.b;
+    }
+    const sg = new THREE.BufferGeometry();
+    sg.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+    sg.setAttribute('color', new THREE.BufferAttribute(cols, 3));
+    scene.add(new THREE.Points(sg, new THREE.PointsMaterial({ size: 0.36, vertexColors: true, transparent: true, opacity: isSpace ? 0.92 : 0.45 })));
 
-      // Subtle living glow pulse near central reactor core
-      if (world.theme === 'spaceship') {
-        const cx = rect.x + rect.w * 0.50;
-        const cy = rect.y + rect.h * 0.48;
-        const pulse = 0.65 + 0.35 * Math.sin(t * 2.6);
-        const col = state.phase === 'conflict' ? 'rgba(239,68,68,' : 'rgba(56,189,248,';
-        const g = ctx.createRadialGradient(cx, cy, 4, cx, cy, rect.w * 0.14 * pulse);
-        g.addColorStop(0, col + (0.28 * pulse) + ')');
-        g.addColorStop(1, 'rgba(0,0,0,0)');
-        ctx.fillStyle = g;
-        ctx.beginPath();
-        ctx.arc(cx, cy, rect.w * 0.14 * pulse, 0, Math.PI * 2);
-        ctx.fill();
-      }
-      ctx.restore();
-    } else {
-      // Clean fallback slab if a custom student world has no deck.png yet
-      ctx.save();
-      ctx.fillStyle = world.palette.floor_a || '#1e293b';
-      ctx.strokeStyle = 'rgba(255,255,255,0.16)';
-      ctx.lineWidth = 2;
-      ctx.beginPath();
-      ctx.roundRect(rect.x + rect.w * 0.12, rect.y + rect.h * 0.15, rect.w * 0.76, rect.h * 0.7, 28);
-      ctx.fill();
-      ctx.stroke();
-      (world.zones || []).forEach(z => {
-        const zx = rect.x + rect.w * (0.14 + (z.x / 12) * 0.72);
-        const zy = rect.y + rect.h * (0.17 + (z.y / 10) * 0.66);
-        const zw = rect.w * (z.w / 12) * 0.72;
-        const zh = rect.h * (z.h / 10) * 0.66;
-        ctx.fillStyle = z.color;
-        ctx.beginPath();
-        ctx.roundRect(zx, zy, zw, zh, 14);
-        ctx.fill();
-        ctx.fillStyle = '#e2e8f0';
-        ctx.font = '700 13px -apple-system, sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`${z.icon || ''} ${z.name}`, zx + zw / 2, zy + zh / 2);
+    if (isSpace) {
+      // Distant ringed planet
+      const pg = new THREE.Group();
+      pg.position.set(-22, 7.5, -24);
+      const planet = new THREE.Mesh(
+        new THREE.SphereGeometry(5.2, 32, 32),
+        new THREE.MeshStandardMaterial({ color: 0x2563eb, roughness: 0.65, metalness: 0.1, emissive: 0x0c4a6e, emissiveIntensity: 0.45 })
+      );
+      pg.add(planet);
+      const ring = new THREE.Mesh(
+        new THREE.RingGeometry(6.6, 9.6, 48),
+        new THREE.MeshBasicMaterial({ color: 0xbae6fd, side: THREE.DoubleSide, transparent: true, opacity: 0.36 })
+      );
+      ring.rotation.x = Math.PI * 0.42;
+      ring.rotation.y = 0.28;
+      pg.add(ring);
+      scene.add(pg);
+      animObjects.planet = pg;
+    }
+
+    // Conflict/ruins floating embers pool
+    const ec = 140;
+    const epos = new Float32Array(ec * 3);
+    for (let i = 0; i < ec; i++) {
+      epos[i * 3] = (Math.random() - 0.5) * 24;
+      epos[i * 3 + 1] = Math.random() * 8;
+      epos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+    }
+    const eg = new THREE.BufferGeometry();
+    eg.setAttribute('position', new THREE.BufferAttribute(epos, 3));
+    const embers = new THREE.Points(eg, new THREE.PointsMaterial({ color: 0xf97316, size: 0.22, transparent: true, opacity: 0.0 }));
+    scene.add(embers);
+    animObjects.embers = embers;
+  }
+
+  function buildWorld(world) {
+    if (worldBuilt) return;
+    worldBuilt = true;
+    worldTheme = world.theme;
+    const isSpace = world.theme === 'spaceship';
+    buildBackdrop(isSpace);
+
+    // ==================== MAIN DECK HULL ====================
+    const hullColor = isSpace ? 0x162235 : 0x2d423e;
+    const trimColor = isSpace ? 0x38bdf8 : 0x2dd4bf;
+
+    const slab = makeBox(23.2, 1.3, 14.4, hullColor, { roughness: 0.42, metalness: 0.55 });
+    slab.position.set(0, -0.66, 0);
+    scene.add(slab);
+
+    // Glowing perimeter rail
+    const stripGeo = new THREE.BoxGeometry(23.45, 0.14, 14.65);
+    const strip = new THREE.Mesh(stripGeo, new THREE.MeshStandardMaterial({ color: trimColor, emissive: trimColor, emissiveIntensity: 0.9, roughness: 0.2 }));
+    strip.position.set(0, -0.35, 0);
+    scene.add(strip);
+
+    // Spaceship nose cone + side nacelles + pulsing thrusters
+    if (isSpace) {
+      const nose = makeBox(3.4, 1.15, 7.6, 0x1d2e47, { roughness: 0.35, metalness: 0.65 });
+      nose.position.set(12.2, -0.58, 0);
+      scene.add(nose);
+
+      // Cockpit panoramic glass dome
+      const dome = new THREE.Mesh(
+        new THREE.SphereGeometry(2.35, 24, 16, 0, Math.PI * 2, 0, Math.PI / 2),
+        new THREE.MeshStandardMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.32, metalness: 0.85, roughness: 0.08, emissive: 0x0284c7, emissiveIntensity: 0.35 })
+      );
+      dome.position.set(11.6, 0.05, 0);
+      scene.add(dome);
+
+      // Side wings
+      [-8.0, 8.0].forEach(wz => {
+        const wing = makeBox(11.0, 0.45, 2.2, 0x1e293b, { metalness: 0.7, roughness: 0.3 });
+        wing.position.set(-1.5, -0.55, wz);
+        scene.add(wing);
       });
-      ctx.restore();
+
+      // Rear twin ion thrusters
+      [-3.8, 3.8].forEach(tz => {
+        const pod = new THREE.Mesh(
+          new THREE.CylinderGeometry(1.1, 1.35, 2.2, 20),
+          new THREE.MeshStandardMaterial({ color: 0x334155, metalness: 0.8, roughness: 0.28 })
+        );
+        pod.rotation.z = Math.PI / 2;
+        pod.position.set(-12.3, -0.45, tz);
+        scene.add(pod);
+
+        const glow = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.82, 0.15, 3.2, 16),
+          new THREE.MeshBasicMaterial({ color: 0x7dd3fc, transparent: true, opacity: 0.65 })
+        );
+        glow.rotation.z = Math.PI / 2;
+        glow.position.set(-14.6, -0.45, tz);
+        scene.add(glow);
+        animObjects.thrusters.push(glow);
+      });
     }
 
-    // Lighting / Irreversible phase atmosphere tint (teamLab style)
-    const mode = getLightingMode();
-    if (state.phase === 'conflict') {
-      const blink = 0.10 + 0.08 * Math.sin(t * 7);
-      ctx.fillStyle = `rgba(220,38,38,${blink})`;
-      ctx.fillRect(0, 0, lastW, lastH);
-    } else if (state.phase === 'tense') {
-      ctx.fillStyle = 'rgba(217,119,6,0.09)';
-      ctx.fillRect(0, 0, lastW, lastH);
-    } else if (state.phase === 'ruins') {
-      ctx.fillStyle = 'rgba(28,25,23,0.42)';
-      ctx.fillRect(0, 0, lastW, lastH);
-    } else if (mode === 'sunset') {
-      ctx.fillStyle = 'rgba(234,88,12,0.08)';
-      ctx.fillRect(0, 0, lastW, lastH);
-    } else if (mode === 'night') {
-      ctx.fillStyle = 'rgba(2,6,23,0.22)';
-      ctx.fillRect(0, 0, lastW, lastH);
-    }
+    // Back cutaway walls with panoramic windows
+    const wallBack = makeBox(23.2, 3.0, 0.35, isSpace ? 0x1e2e47 : 0x3b4d49, { roughness: 0.5, metalness: 0.45 });
+    wallBack.position.set(0, 1.5, -7.05);
+    scene.add(wallBack);
+
+    [-7.0, 0.0, 7.0].forEach(wx => {
+      const win = makeBox(4.2, 1.5, 0.42, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.55, transparent: true, opacity: 0.35, castShadow: false });
+      win.position.set(wx, 1.75, -7.05);
+      scene.add(win);
+    });
+
+    // Subtle glowing floor corridor guide strips
+    const crossA = makeBox(21.8, 0.04, 0.18, trimColor, { emissive: trimColor, emissiveIntensity: 0.55, castShadow: false });
+    crossA.position.set(0, 0.01, 0);
+    scene.add(crossA);
+    const crossB = makeBox(0.18, 0.04, 13.0, trimColor, { emissive: trimColor, emissiveIntensity: 0.55, castShadow: false });
+    crossB.position.set(0, 0.01, 0);
+    scene.add(crossB);
+
+    // ==================== ROOM 1: CANTINA (Top-Left) ====================
+    const rCantina = makeBox(7.2, 0.06, 5.2, 0x3d2f24, { roughness: 0.75 });
+    rCantina.position.set(-6.8, 0.02, -3.7);
+    scene.add(rCantina);
+    // Dining table + chairs + counter + coffee maker
+    const table = makeBox(2.9, 0.75, 1.4, 0x854d2b, { roughness: 0.6 });
+    table.position.set(-6.8, 0.38, -3.1);
+    scene.add(table);
+    [[-7.8, -4.1], [-5.8, -4.1], [-7.8, -2.1], [-5.8, -2.1]].forEach(([cx, cz]) => {
+      const ch = makeBox(0.58, 0.5, 0.58, 0x475569);
+      ch.position.set(cx, 0.25, cz); scene.add(ch);
+    });
+    const counter = makeBox(4.2, 0.95, 0.9, 0x57453a);
+    counter.position.set(-6.8, 0.48, -5.5); scene.add(counter);
+    const coffee = makeBox(0.65, 0.6, 0.5, 0xe2e8f0, { metalness: 0.7, roughness: 0.2 });
+    coffee.position.set(-8.2, 1.25, -5.5); scene.add(coffee);
+
+    // ==================== ROOM 2: CRYO / CÁPSULAS (Top-Right) ====================
+    const rCryo = makeBox(7.2, 0.06, 5.2, 0x1a2847, { roughness: 0.5 });
+    rCryo.position.set(6.8, 0.02, -3.7);
+    scene.add(rCryo);
+    [4.6, 6.8, 9.0].forEach(px => {
+      const base = makeBox(1.55, 0.48, 2.8, 0x334155, { metalness: 0.6, roughness: 0.3 });
+      base.position.set(px, 0.24, -4.2); scene.add(base);
+      const pillow = makeBox(1.05, 0.22, 0.62, 0xe2e8f0, { roughness: 0.85 });
+      pillow.position.set(px, 0.55, -5.1); scene.add(pillow);
+      const glass = makeBox(1.42, 0.72, 2.4, 0x38bdf8, { transparent: true, opacity: 0.34, emissive: 0x0284c7, emissiveIntensity: 0.5, roughness: 0.1, castShadow: false });
+      glass.position.set(px, 0.82, -4.2); scene.add(glass);
+      animObjects.pods.push(glass);
+    });
+
+    // ==================== ROOM 3: INVERNADERO (Mid-Left) ====================
+    const rGreen = makeBox(3.4, 0.08, 3.0, 0x133326, { roughness: 0.85 });
+    rGreen.position.set(-8.9, 0.03, 0.0); scene.add(rGreen);
+    [-0.75, 0.75].forEach(dz => {
+      const bed = makeBox(2.4, 0.45, 0.85, 0x452b1a);
+      bed.position.set(-8.9, 0.23, dz); scene.add(bed);
+      [-0.7, 0.0, 0.7].forEach(dx => {
+        const bush = new THREE.Mesh(
+          new THREE.DodecahedronGeometry(0.42, 0),
+          new THREE.MeshStandardMaterial({ color: 0x22c55e, roughness: 0.65, emissive: 0x14532d, emissiveIntensity: 0.35 })
+        );
+        bush.position.set(-8.9 + dx, 0.72, dz);
+        bush.castShadow = true;
+        scene.add(bush);
+      });
+    });
+
+    // ==================== ROOM 4: CENTRAL WARP CORE (Center) ====================
+    const ped = new THREE.Mesh(new THREE.CylinderGeometry(2.15, 2.45, 0.38, 32), new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.8, roughness: 0.25 }));
+    ped.position.set(0, 0.19, 0); ped.receiveShadow = true; scene.add(ped);
+
+    const coreCol = new THREE.Mesh(
+      new THREE.CylinderGeometry(0.78, 0.78, 4.1, 24),
+      new THREE.MeshStandardMaterial({ color: 0x67e8f9, emissive: 0x06b6d4, emissiveIntensity: 1.5, transparent: true, opacity: 0.88 })
+    );
+    coreCol.position.set(0, 2.15, 0);
+    scene.add(coreCol);
+
+    const ringA = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.11, 16, 48), new THREE.MeshStandardMaterial({ color: 0x7dd3fc, emissive: 0x38bdf8, emissiveIntensity: 1.1, metalness: 0.8 }));
+    ringA.position.set(0, 2.1, 0);
+    scene.add(ringA);
+    const ringB = ringA.clone();
+    ringB.scale.set(0.84, 0.84, 0.84);
+    scene.add(ringB);
+    animObjects.rings.push(ringA, ringB);
+
+    // Command consoles flanking core
+    [-2.4, 2.4].forEach(cx => {
+      const desk = makeBox(1.5, 0.85, 0.7, 0x334155, { metalness: 0.6 });
+      desk.position.set(cx, 0.42, -1.9); scene.add(desk);
+      const scr = makeBox(1.2, 0.55, 0.08, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.9, castShadow: false });
+      scr.position.set(cx, 1.15, -2.1); scene.add(scr);
+    });
+
+    // ==================== ROOM 5: BAZAR GALÁCTICO (Bottom-Left) ====================
+    const rMarket = makeBox(7.2, 0.06, 5.2, 0x362a1e, { roughness: 0.7 });
+    rMarket.position.set(-6.8, 0.02, 3.7); scene.add(rMarket);
+    const stall = makeBox(3.4, 1.0, 1.1, 0x78350f, { roughness: 0.7 });
+    stall.position.set(-7.1, 0.5, 3.6); scene.add(stall);
+    // Striped awning
+    [-8.3, -7.5, -6.7, -5.9].forEach((ax, i) => {
+      const aw = makeBox(0.78, 0.14, 1.5, i % 2 === 0 ? 0xf59e0b : 0xfef3c7, { roughness: 0.6 });
+      aw.position.set(ax, 2.15, 3.6); aw.rotation.x = 0.22; scene.add(aw);
+    });
+    // Cargo crates
+    const crate1 = makeBox(0.95, 0.85, 0.95, 0x475569); crate1.position.set(-4.3, 0.42, 4.4); scene.add(crate1);
+    const crate2 = makeBox(0.8, 0.7, 0.8, 0x0284c7, { emissive: 0x0369a1, emissiveIntensity: 0.25 }); crate2.position.set(-4.2, 0.35, 3.2); scene.add(crate2);
+
+    // ==================== ROOM 6: GIMNASIO & TALLER (Bottom-Right) ====================
+    const rGym = makeBox(7.2, 0.06, 5.2, 0x261d3a, { roughness: 0.6 });
+    rGym.position.set(6.8, 0.02, 3.7); scene.add(rGym);
+    // Treadmill
+    const tm = makeBox(1.3, 0.28, 2.4, 0x0f172a); tm.position.set(4.8, 0.14, 3.6); scene.add(tm);
+    const tmBar = makeBox(1.25, 1.25, 0.25, 0x7e22ce, { emissive: 0x9333ea, emissiveIntensity: 0.35 }); tmBar.position.set(4.8, 0.65, 2.55); scene.add(tmBar);
+    // Barbell
+    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.4, 12), new THREE.MeshStandardMaterial({ color: 0xe2e8f0, metalness: 0.9, roughness: 0.2 }));
+    bar.rotation.z = Math.PI / 2; bar.position.set(7.2, 0.42, 3.8); bar.castShadow = true; scene.add(bar);
+    [-1.0, 1.0].forEach(px => {
+      const pl = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.42, 0.18, 20), new THREE.MeshStandardMaterial({ color: 0xa855f7, metalness: 0.4, roughness: 0.4 }));
+      pl.rotation.z = Math.PI / 2; pl.position.set(7.2 + px, 0.42, 3.8); scene.add(pl);
+    });
+    // Engineering workbench
+    const bench = makeBox(1.4, 0.9, 2.4, 0x334155); bench.position.set(9.3, 0.45, 3.7); scene.add(bench);
+    const holo = makeBox(0.12, 0.85, 1.5, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.85, castShadow: false }); holo.position.set(9.8, 1.35, 3.7); scene.add(holo);
   }
 
-  function drawNpc(npc, rect, t, dt) {
-    const sm = smoothNpcs[npc.npc_id] || { x: npc.x, y: npc.y, facing: 1, phase: Math.random() * 6 };
-    const k = 1 - Math.exp(-8.0 * dt);
-    const prevX = sm.x, prevY = sm.y;
-    sm.x += (npc.x - sm.x) * k;
-    sm.y += (npc.y - sm.y) * k;
-    const vx = (sm.x - prevX) / dt;
-    const vy = (sm.y - prevY) / dt;
-    const spd = Math.hypot(vx, vy);
-    if (Math.abs(vx) > 0.008) sm.facing = vx >= 0 ? 1 : -1;
-    const moving = spd > 0.012 || Boolean(npc.moving);
-    if (moving) sm.phase += dt * Math.min(13, 7 + spd * 65);
-    smoothNpcs[npc.npc_id] = sm;
-
+  // ==================== ARTICULATED 3D FIGURINES ====================
+  function createNpcMesh(npc) {
     const look = npc.look || {};
-    const skin = look.skin || '#f1c7a4';
-    const hair = look.hair || '#2d1c12';
+    const group = new THREE.Group();
+    const hScale = look.height || 1.0;
+    const bScale = look.build || 1.0;
+    const skin = new THREE.Color(look.skin || '#f1c7a4');
+    const hair = new THREE.Color(look.hair || '#2d1c12');
+    const outfit = new THREE.Color(npc.color || '#38bdf8');
     const hairStyle = look.hair_style || 'short';
     const acc = look.accessory || '';
-    const s = Math.max(0.75, Math.min(1.22, rect.w / 1080)) * (look.height || 1.0);
-    const w = s * (look.build || 1.0);
-    const isSpace = snapshot.world.theme === 'spaceship';
 
-    const pos = toScreen(sm.x, sm.y, rect);
-    const stride = moving ? Math.sin(sm.phase) * 5.2 : 0;
-    const liftA = moving ? Math.max(0, -Math.cos(sm.phase)) * 3.0 : 0;
-    const liftB = moving ? Math.max(0, Math.cos(sm.phase)) * 3.0 : 0;
-    const arm = moving ? -stride * 0.9 : Math.sin(t * 2 + npc.npc_id.length) * 0.7;
-    const bob = moving ? Math.abs(Math.sin(sm.phase)) * 2.8 : Math.sin(t * 2.3 + npc.npc_id.length) * 1.1;
+    // Legs
+    const legGeo = new THREE.CylinderGeometry(0.13 * bScale, 0.12 * bScale, 0.62, 12);
+    const legMat = new THREE.MeshStandardMaterial({ color: 0x1e293b, roughness: 0.6 });
+    const legL = new THREE.Mesh(legGeo, legMat);
+    legL.position.set(-0.18 * bScale, 0.31, 0); legL.castShadow = true;
+    const legR = legL.clone();
+    legR.position.x = 0.18 * bScale;
+    group.add(legL, legR);
 
-    if (moving && Math.random() < 0.07) {
-      particles.push({
-        x: pos.x + (Math.random() - 0.5) * 6,
-        y: pos.y + 3,
-        vy: -0.25,
-        vx: (Math.random() - 0.5) * 0.2,
-        r: 1.8 + Math.random() * 1.4,
-        a: 0.35,
-        col: '#e2e8f0',
+    // Torso
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.32 * bScale, 0.56, 8, 16),
+      new THREE.MeshStandardMaterial({ color: outfit, roughness: 0.42, metalness: 0.22 })
+    );
+    body.position.y = 0.92; body.castShadow = true;
+    group.add(body);
+
+    // Belt
+    const belt = new THREE.Mesh(new THREE.CylinderGeometry(0.34 * bScale, 0.34 * bScale, 0.1, 16), new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.4 }));
+    belt.position.y = 0.72; group.add(belt);
+
+    if (acc === 'apron') {
+      const apron = makeBox(0.46 * bScale, 0.52, 0.12, 0xf8fafc, { roughness: 0.85 });
+      apron.position.set(0, 0.82, 0.29 * bScale); group.add(apron);
+    }
+
+    // Arms
+    const armGeo = new THREE.CapsuleGeometry(0.11, 0.42, 6, 10);
+    const armMat = new THREE.MeshStandardMaterial({ color: outfit, roughness: 0.45 });
+    const armL = new THREE.Mesh(armGeo, armMat);
+    armL.position.set(-0.42 * bScale, 1.0, 0); armL.castShadow = true;
+    const armR = armL.clone();
+    armR.position.x = 0.42 * bScale;
+    group.add(armL, armR);
+
+    // Head
+    const head = new THREE.Mesh(
+      new THREE.SphereGeometry(0.36, 20, 20),
+      new THREE.MeshStandardMaterial({ color: skin, roughness: 0.65 })
+    );
+    head.position.y = 1.62; head.castShadow = true;
+    group.add(head);
+
+    // Hair / Hat
+    const hMat = new THREE.MeshStandardMaterial({ color: hair, roughness: 0.75 });
+    const hairTop = new THREE.Mesh(new THREE.SphereGeometry(0.385, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58), hMat);
+    hairTop.position.y = 1.67; group.add(hairTop);
+
+    if (hairStyle === 'ponytail') {
+      const pt = new THREE.Mesh(new THREE.CapsuleGeometry(0.12, 0.34, 6, 10), hMat);
+      pt.position.set(0, 1.56, -0.36); pt.rotation.x = 0.35; group.add(pt);
+    } else if (hairStyle === 'bun') {
+      const bun = new THREE.Mesh(new THREE.SphereGeometry(0.18, 12, 12), hMat);
+      bun.position.set(0, 2.02, -0.14); group.add(bun);
+    } else if (hairStyle === 'chef') {
+      const hat = new THREE.Mesh(new THREE.CylinderGeometry(0.28, 0.24, 0.38, 14), new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.85 }));
+      hat.position.y = 2.06; group.add(hat);
+    }
+
+    // Accessories (visor / goggles / headset)
+    if (acc === 'visor') {
+      const vis = makeBox(0.54, 0.17, 0.22, 0x38bdf8, { emissive: 0x0ea5e9, emissiveIntensity: 0.85, roughness: 0.1, metalness: 0.8 });
+      vis.position.set(0, 1.64, 0.28); group.add(vis);
+    } else if (acc === 'goggles') {
+      const band = makeBox(0.58, 0.12, 0.2, 0x334155);
+      band.position.set(0, 1.79, 0.25); group.add(band);
+      [-0.14, 0.14].forEach(gx => {
+        const lens = new THREE.Mesh(new THREE.SphereGeometry(0.09, 10, 10), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0284c7, emissiveIntensity: 0.7 }));
+        lens.position.set(gx, 1.79, 0.34); group.add(lens);
+      });
+    } else if (acc === 'headset') {
+      const mic = new THREE.Mesh(new THREE.SphereGeometry(0.1, 10, 10), new THREE.MeshStandardMaterial({ color: 0x38bdf8, emissive: 0x0ea5e9, emissiveIntensity: 0.7 }));
+      mic.position.set(-0.36, 1.62, 0.04); group.add(mic);
+    }
+
+    // Eyes
+    if (acc !== 'visor') {
+      const eyeMat = new THREE.MeshBasicMaterial({ color: 0x0f172a });
+      [-0.12, 0.12].forEach(ex => {
+        const e = new THREE.Mesh(new THREE.SphereGeometry(0.048, 8, 8), eyeMat);
+        e.position.set(ex, 1.63, 0.33); group.add(e);
       });
     }
 
-    ctx.save();
-    // Ground contact shadow
-    ctx.fillStyle = 'rgba(0,0,0,0.52)';
-    ctx.beginPath();
-    ctx.ellipse(pos.x, pos.y + 4 * s, 15 * w, 6.5 * s, 0, 0, Math.PI * 2);
-    ctx.fill();
+    // Hit / click indicator ring
+    const ring = new THREE.Mesh(
+      new THREE.RingGeometry(0.52, 0.68, 24),
+      new THREE.MeshBasicMaterial({ color: 0xef4444, side: THREE.DoubleSide, transparent: true, opacity: 0.0 })
+    );
+    ring.rotation.x = -Math.PI / 2;
+    ring.position.y = 0.06;
+    group.add(ring);
 
-    // Hit flash ring
-    if (npc.hit_flash > 0) {
-      ctx.strokeStyle = 'rgba(239,68,68,0.9)';
-      ctx.lineWidth = 3;
-      ctx.beginPath();
-      ctx.ellipse(pos.x, pos.y + 3 * s, 21 * w, 9.5 * s, 0, 0, Math.PI * 2);
-      ctx.stroke();
-    }
-
-    // Character body flipped to face movement direction
-    ctx.save();
-    ctx.translate(pos.x, pos.y);
-    ctx.scale(sm.facing, 1);
-
-    // Subtle dark outline helper for crisp visibility over detailed art
-    const outline = 'rgba(2,6,23,0.72)';
-
-    // Boots / legs
-    ctx.fillStyle = isSpace ? '#0f172a' : '#27272a';
-    ctx.beginPath();
-    ctx.roundRect(-6 * w + stride * 0.55, -10.5 * s - liftA, 5.2 * w, 12 * s, 2.5 * s);
-    ctx.roundRect(0.8 * w - stride * 0.55, -10.5 * s - liftB, 5.2 * w, 12 * s, 2.5 * s);
-    ctx.fill();
-
-    // Back arm
-    ctx.fillStyle = npc.hit_flash > 0 ? '#ef4444' : npc.color;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.roundRect(-13 * w - arm * 0.4, -26 * s - bob, 4.6 * w, 13.5 * s, 2.3 * s);
-    ctx.fill(); ctx.stroke();
-
-    // Torso
-    ctx.fillStyle = npc.hit_flash > 0 ? '#ef4444' : npc.color;
-    ctx.beginPath();
-    ctx.roundRect(-9.8 * w, -28 * s - bob, 19.6 * w, 19.5 * s, 6 * s);
-    ctx.fill(); ctx.stroke();
-
-    // Front arm
-    ctx.fillStyle = npc.hit_flash > 0 ? '#ef4444' : npc.color;
-    ctx.beginPath();
-    ctx.roundRect(8.4 * w + arm * 0.4, -26 * s - bob, 4.6 * w, 13.5 * s, 2.3 * s);
-    ctx.fill(); ctx.stroke();
-
-    // Belt & outfit detail
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(-9.2 * w, -14.5 * s - bob, 18.4 * w, 3 * s);
-    if (acc === 'apron') {
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath();
-      ctx.roundRect(-6.5 * w, -23 * s - bob, 13 * w, 14 * s, 2 * s);
-      ctx.fill();
-    } else if (acc === 'scarf') {
-      ctx.fillStyle = '#fb7185';
-      ctx.beginPath();
-      ctx.roundRect(-8 * w, -29 * s - bob, 16 * w, 4.5 * s, 2 * s);
-      ctx.fill();
-    } else if (isSpace) {
-      ctx.fillStyle = '#e0f2fe';
-      ctx.fillRect(-2.5 * w, -23.5 * s - bob, 6 * w, 4 * s);
-    }
-
-    // Ponytail
-    if (hairStyle === 'ponytail') {
-      ctx.fillStyle = hair;
-      ctx.beginPath();
-      ctx.ellipse(-9.5 * s, -35 * s - bob, 4.2 * s, 7.8 * s, -0.35 + (moving ? Math.sin(sm.phase) * 0.14 : 0), 0, Math.PI * 2);
-      ctx.fill();
-    }
-
-    // Head
-    const hy = -37.5 * s - bob;
-    ctx.fillStyle = skin;
-    ctx.strokeStyle = outline;
-    ctx.lineWidth = 1.4;
-    ctx.beginPath();
-    ctx.arc(0, hy, 10.5 * s, 0, Math.PI * 2);
-    ctx.fill(); ctx.stroke();
-
-    // Hair
-    ctx.fillStyle = hair;
-    if (hairStyle === 'bob') {
-      ctx.beginPath();
-      ctx.arc(0, hy - 2 * s, 11.1 * s, Math.PI * 0.88, Math.PI * 2.12);
-      ctx.fill();
-      ctx.fillRect(-10.8 * s, hy - 2 * s, 3.8 * s, 8.2 * s);
-      ctx.fillRect(7 * s, hy - 2 * s, 3.8 * s, 8.2 * s);
-    } else if (hairStyle === 'bun') {
-      ctx.beginPath(); ctx.arc(0, hy - 3 * s, 10.6 * s, Math.PI, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(-2 * s, hy - 13 * s, 4.8 * s, 0, Math.PI * 2); ctx.fill();
-    } else if (hairStyle === 'cap') {
-      ctx.fillStyle = '#b45309';
-      ctx.beginPath(); ctx.arc(0, hy - 3 * s, 10.8 * s, Math.PI, Math.PI * 2); ctx.fill();
-      ctx.fillRect(-1 * s, hy - 5.5 * s, 13.5 * s, 3.2 * s);
-    } else if (hairStyle === 'chef') {
-      ctx.fillStyle = '#f8fafc';
-      ctx.beginPath(); ctx.roundRect(-7.5 * s, hy - 14.5 * s, 15 * s, 8 * s, 3 * s); ctx.fill();
-      ctx.beginPath(); ctx.arc(-4 * s, hy - 15.5 * s, 4.4 * s, 0, Math.PI * 2); ctx.arc(4 * s, hy - 15.5 * s, 4.4 * s, 0, Math.PI * 2); ctx.fill();
-    } else {
-      ctx.beginPath(); ctx.arc(0, hy - 3.2 * s, 10.6 * s, Math.PI, Math.PI * 2); ctx.fill();
-    }
-    if (hairStyle === 'beard') {
-      ctx.fillStyle = hair;
-      ctx.beginPath(); ctx.arc(1.5 * s, hy + 4.8 * s, 6.4 * s, 0, Math.PI); ctx.fill();
-    }
-
-    // Accessories
-    if (acc === 'visor') {
-      ctx.fillStyle = 'rgba(14,165,233,0.85)';
-      ctx.beginPath(); ctx.roundRect(-5.5 * s, hy - 3 * s, 15 * s, 4.8 * s, 2.2 * s); ctx.fill();
-    } else if (acc === 'goggles') {
-      ctx.fillStyle = '#334155'; ctx.fillRect(-8.5 * s, hy - 7.8 * s, 17.5 * s, 3.2 * s);
-      ctx.fillStyle = '#38bdf8';
-      ctx.beginPath(); ctx.arc(-2.5 * s, hy - 6.2 * s, 2.6 * s, 0, Math.PI * 2); ctx.fill();
-      ctx.beginPath(); ctx.arc(4.8 * s, hy - 6.2 * s, 2.6 * s, 0, Math.PI * 2); ctx.fill();
-    } else if (acc === 'headband') {
-      ctx.fillStyle = '#f43f5e'; ctx.fillRect(-10 * s, hy - 5.5 * s, 20 * s, 2.8 * s);
-    } else if (acc === 'headset') {
-      ctx.strokeStyle = '#e2e8f0'; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(0, hy - 1 * s, 11.4 * s, Math.PI, Math.PI * 2); ctx.stroke();
-      ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(-9.8 * s, hy, 3 * s, 0, Math.PI * 2); ctx.fill();
-    }
-
-    // Eyes & expression
-    if (acc !== 'visor') {
-      ctx.fillStyle = '#0f172a';
-      ctx.beginPath();
-      ctx.arc(-1.8 * s, hy + 0.5 * s, 1.5 * s, 0, Math.PI * 2);
-      ctx.arc(4.8 * s, hy + 0.5 * s, 1.5 * s, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    const angry = npc.mood < 40 || npc.hit_flash > 0;
-    ctx.strokeStyle = angry ? '#991b1b' : '#451a03';
-    ctx.lineWidth = 1.5;
-    ctx.beginPath();
-    if (angry) ctx.arc(1.5 * s, hy + 6.8 * s, 3 * s, Math.PI * 1.15, Math.PI * 1.85);
-    else ctx.arc(1.5 * s, hy + 3.5 * s, 3 * s, Math.PI * 0.15, Math.PI * 0.85);
-    ctx.stroke();
-    ctx.restore(); // end facing flip
-
-    // Name pill (upright)
-    ctx.font = '800 11px -apple-system, sans-serif';
-    const nw = ctx.measureText(npc.name).width + 12;
-    ctx.fillStyle = 'rgba(2,6,23,0.82)';
-    ctx.beginPath();
-    ctx.roundRect(pos.x - nw / 2, pos.y + 10, nw, 17, 7);
-    ctx.fill();
-    ctx.fillStyle = '#f8fafc';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(npc.name, pos.x, pos.y + 18.8);
-
-    // Real speech bubble (or emoji icon)
-    const hyWorld = pos.y - 37.5 * s - bob;
-    if (npc.speech_ticks > 0 && npc.speech) {
-      ctx.font = '700 11px -apple-system, sans-serif';
-      const sw = ctx.measureText(npc.speech).width + 14;
-      const bx = pos.x - sw / 2;
-      const by = hyWorld - 34 * s;
-      ctx.fillStyle = 'rgba(255,255,255,0.94)';
-      ctx.strokeStyle = 'rgba(15,23,42,0.35)';
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.roundRect(bx, by, sw, 21, 9);
-      ctx.fill(); ctx.stroke();
-      ctx.fillStyle = '#0f172a';
-      ctx.fillText(npc.speech, pos.x, by + 11);
-    } else if (npc.bubble_ticks > 0 && npc.bubble) {
-      const by = hyWorld - 24 * s;
-      ctx.fillStyle = 'rgba(255,255,255,0.92)';
-      ctx.beginPath();
-      ctx.arc(pos.x, by, 11.5, 0, Math.PI * 2);
-      ctx.fill();
-      ctx.font = '13px sans-serif';
-      ctx.fillText(npc.bubble, pos.x, by + 1);
-    }
-    ctx.restore();
+    group.scale.setScalar(hScale);
+    group.userData = { npcId: npc.npc_id, legL, legR, armL, armR, body, ring, phase: Math.random() * 6, yaw: 0 };
+    group.traverse(ch => { ch.userData.npcId = npc.npc_id; });
+    scene.add(group);
+    return group;
   }
 
-  function drawEffects(state) {
-    ripples = ripples.filter(r => r.a > 0.02);
-    ripples.forEach(r => {
-      ctx.strokeStyle = `rgba(248,113,113,${r.a})`;
-      ctx.lineWidth = 2.6;
-      ctx.beginPath();
-      ctx.arc(r.x, r.y, r.r, 0, Math.PI * 2);
-      ctx.stroke();
-      r.r += 2.8;
-      r.a *= 0.92;
-    });
-
-    if (state.phase === 'conflict' || state.phase === 'ruins') {
-      if (Math.random() < (state.phase === 'ruins' ? 0.35 : 0.22)) {
-        particles.push({
-          x: Math.random() * (lastW - (lastW > 900 ? 276 : 0)),
-          y: lastH + 10,
-          vy: -0.9 - Math.random() * 1.5,
-          vx: (Math.random() - 0.5) * 0.7,
-          r: 1.5 + Math.random() * 2.5,
-          a: 0.85,
-          col: state.phase === 'ruins' ? '#a8a29e' : '#f97316',
-        });
-      }
+  // ==================== RAYCASTER CLICK ====================
+  const raycaster = new THREE.Raycaster();
+  const pointer = new THREE.Vector2();
+  mount.addEventListener('pointerup', e => {
+    if (dragMoved || !snapshot) return;
+    pointer.x = (e.clientX / window.innerWidth) * 2 - 1;
+    pointer.y = -(e.clientY / window.innerHeight) * 2 + 1;
+    raycaster.setFromCamera(pointer, camera);
+    const meshes = Object.values(npcMeshes);
+    const hits = raycaster.intersectObjects(meshes, true);
+    if (hits.length) {
+      const id = hits[0].object.userData.npcId;
+      if (id) interact(id);
     }
-    particles = particles.filter(p => p.a > 0.05 && p.y > -20);
-    particles.forEach(p => {
-      ctx.globalAlpha = p.a;
-      ctx.fillStyle = p.col;
-      ctx.beginPath();
-      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
-      ctx.fill();
-      p.x += p.vx;
-      p.y += p.vy;
-      p.a *= 0.992;
-    });
-    ctx.globalAlpha = 1;
-  }
+  });
 
-  function frame(now) {
-    const dt = Math.min(0.08, Math.max(0.008, (now - lastFrameMs) * 0.001));
-    lastFrameMs = now;
-    const t = now * 0.001;
-    if (snapshot) {
-      const rect = getDeckRect();
-      drawBackdrop(t, snapshot.world, snapshot.state);
-      drawDeck(rect, snapshot.world, snapshot.state, t);
-      const sorted = [...snapshot.npcs].sort((a, b) => a.y - b.y);
-      sorted.forEach(n => drawNpc(n, rect, t, dt));
-      drawEffects(snapshot.state);
-    }
-    requestAnimationFrame(frame);
-  }
-  requestAnimationFrame(frame);
-
-  async function interact(npcId, sx, sy) {
-    if (sx != null) ripples.push({ x: sx, y: sy, r: 10, a: 0.95 });
+  // ==================== HUD & SYNC ====================
+  async function interact(npcId) {
     try {
       const res = await fetch(`/api/npcs/${encodeURIComponent(npcId)}/interact`, { method: 'POST' });
       if (res.ok) updateHud(await res.json());
     } catch {}
   }
 
-  canvas.addEventListener('click', e => {
-    if (!snapshot) return;
-    const rect = getDeckRect();
-    let best = null, bestD = 44;
-    snapshot.npcs.forEach(n => {
-      const sm = smoothNpcs[n.npc_id] || n;
-      const p = toScreen(sm.x, sm.y, rect);
-      const d = Math.hypot(e.clientX - p.x, e.clientY - (p.y - 20));
-      if (d < bestD) { bestD = d; best = { id: n.npc_id, x: p.x, y: p.y - 20 }; }
-    });
-    if (best) interact(best.id, best.x, best.y);
-  });
-
   function updateHud(data) {
     snapshot = data;
-    if (data.world && data.world.deck_image) ensureDeckImage(data.world.deck_image);
+    buildWorld(data.world);
+
     document.title = data.world.name;
     document.getElementById('worldName').textContent = data.world.name;
     document.getElementById('dayBadge').textContent = `Día ${data.state.day_count}`;
@@ -503,9 +539,22 @@
     const tens = Math.round(data.state.tension);
     document.getElementById('tensionPct').textContent = tens + '%';
     document.getElementById('tensionFill').style.width = tens + '%';
-
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
+
+    data.npcs.forEach(n => {
+      if (!npcMeshes[n.npc_id]) {
+        npcMeshes[n.npc_id] = createNpcMesh(n);
+        const p = normToWorld(n.x, n.y);
+        npcMeshes[n.npc_id].position.set(p.x, 0, p.z);
+        const el = document.createElement('div');
+        el.className = 'npc-label-3d';
+        el.innerHTML = `<div class="npc-speech-3d" style="display:none"></div><div class="npc-emoji-3d" style="display:none"></div><div class="npc-tag-3d">${n.name}</div>`;
+        labelLayer.appendChild(el);
+        labelEls[n.npc_id] = el;
+      }
+      npcMeshes[n.npc_id].userData.data = n;
+    });
 
     document.getElementById('npcList').innerHTML = data.npcs.map(n => `
       <div class="npc-row" data-npc="${n.npc_id}">
@@ -524,7 +573,6 @@
     document.querySelectorAll('.npc-row').forEach(row => {
       row.onclick = () => interact(row.dataset.npc);
     });
-
     document.getElementById('eventList').innerHTML = (data.events || []).map(ev =>
       `<div class="ev-item ${ev.action}">${ev.emoji} ${ev.message || ev.action}</div>`
     ).join('');
@@ -537,21 +585,147 @@
   };
   document.getElementById('btnPause').onclick = async () => {
     if (!snapshot) return;
-    const res = await fetch('/api/sim', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ paused: !snapshot.state.paused }),
-    });
+    const res = await fetch('/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ paused: !snapshot.state.paused }) });
     if (res.ok) updateHud(await res.json());
   };
   document.getElementById('btnSpeed').onclick = async () => {
     if (!snapshot) return;
-    const next = snapshot.state.speed >= 2 ? 1 : 2;
-    const res = await fetch('/api/sim', {
-      method: 'POST', headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ speed: next }),
-    });
+    const res = await fetch('/api/sim', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ speed: snapshot.state.speed >= 2 ? 1 : 2 }) });
     if (res.ok) updateHud(await res.json());
   };
+
+  // ==================== ANIMATION LOOP ====================
+  const tmpVec = new THREE.Vector3();
+  let lastMs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.06, Math.max(0.008, (now - lastMs) * 0.001));
+    lastMs = now;
+    const t = now * 0.001;
+
+    // Spin reactor rings
+    if (animObjects.rings.length === 2) {
+      animObjects.rings[0].rotation.x = t * 0.9;
+      animObjects.rings[0].rotation.y = t * 0.55;
+      animObjects.rings[1].rotation.x = -t * 0.7;
+      animObjects.rings[1].rotation.z = t * 0.85;
+    }
+    if (animObjects.planet) animObjects.planet.rotation.y = t * 0.04;
+    animObjects.thrusters.forEach((th, i) => {
+      const s = 0.85 + 0.25 * Math.sin(t * 14 + i * 2);
+      th.scale.set(1, s, 1);
+    });
+    animObjects.pods.forEach((p, i) => {
+      p.material.emissiveIntensity = 0.35 + 0.25 * Math.sin(t * 2 + i);
+    });
+
+    // Phase-driven teamLab atmosphere
+    if (snapshot) {
+      const ph = snapshot.state.phase;
+      const lm = lightModes[lightIdx] === 'auto' ? (new Date().getHours() >= 18 ? 'sunset' : 'day') : lightModes[lightIdx];
+      if (ph === 'conflict') {
+        alertLight.intensity = 4.0 + 3.5 * Math.sin(t * 10);
+        coreLight.color.setHex(0xef4444);
+        scene.background.setHex(0x1b070e);
+        animObjects.embers.material.opacity = 0.85;
+      } else if (ph === 'ruins') {
+        alertLight.intensity = 0.4;
+        hemiLight.intensity = 0.32;
+        scene.background.setHex(0x141212);
+        animObjects.embers.material.color.setHex(0xa8a29e);
+        animObjects.embers.material.opacity = 0.7;
+      } else if (ph === 'tense') {
+        alertLight.color.setHex(0xf59e0b);
+        alertLight.intensity = 1.6 + 1.2 * Math.sin(t * 4);
+        animObjects.embers.material.opacity = 0.0;
+      } else {
+        alertLight.intensity = 0;
+        coreLight.color.setHex(0x38bdf8);
+        hemiLight.intensity = lm === 'night' ? 0.48 : (lm === 'sunset' ? 0.65 : 0.82);
+        scene.background.setHex(lm === 'sunset' ? 0x160e24 : 0x040914);
+        animObjects.embers.material.opacity = 0.0;
+      }
+
+      if (animObjects.embers.material.opacity > 0.01) {
+        const arr = animObjects.embers.geometry.attributes.position.array;
+        for (let i = 0; i < arr.length; i += 3) {
+          arr[i + 1] += dt * 1.4;
+          if (arr[i + 1] > 8) arr[i + 1] = 0;
+        }
+        animObjects.embers.geometry.attributes.position.needsUpdate = true;
+      }
+    }
+
+    // Update NPC positions, walking animation, and projected crisp 2D labels
+    Object.values(npcMeshes).forEach(g => {
+      const n = g.userData.data;
+      if (!n) return;
+      const target = normToWorld(n.x, n.y);
+      const k = 1 - Math.exp(-8.5 * dt);
+      const dx = target.x - g.position.x;
+      const dz = target.z - g.position.z;
+      g.position.x += dx * k;
+      g.position.z += dz * k;
+      const spd = Math.hypot(dx, dz) / dt;
+      const moving = spd > 0.25 || Boolean(n.moving);
+
+      if (Math.hypot(dx, dz) > 0.02) {
+        const targetYaw = Math.atan2(dx, dz);
+        let diff = targetYaw - g.userData.yaw;
+        while (diff > Math.PI) diff -= Math.PI * 2;
+        while (diff < -Math.PI) diff += Math.PI * 2;
+        g.userData.yaw += diff * 0.18;
+        g.rotation.y = g.userData.yaw;
+      }
+
+      if (moving) {
+        g.userData.phase += dt * Math.min(13, 8 + spd * 1.4);
+        const sw = Math.sin(g.userData.phase) * 0.55;
+        g.userData.legL.rotation.x = sw;
+        g.userData.legR.rotation.x = -sw;
+        g.userData.armL.rotation.x = -sw * 0.85;
+        g.userData.armR.rotation.x = sw * 0.85;
+        g.position.y = Math.abs(Math.sin(g.userData.phase)) * 0.14;
+      } else {
+        g.userData.legL.rotation.x *= 0.85;
+        g.userData.legR.rotation.x *= 0.85;
+        g.userData.armL.rotation.x *= 0.85;
+        g.userData.armR.rotation.x *= 0.85;
+        g.position.y = Math.sin(t * 2.2 + g.userData.phase) * 0.04;
+      }
+
+      g.userData.ring.material.opacity = n.hit_flash > 0 ? 0.85 : 0.0;
+
+      // Project crisp HTML label above head
+      const el = labelEls[n.npc_id];
+      if (el) {
+        tmpVec.set(g.position.x, g.position.y + 2.35 * (n.look?.height || 1), g.position.z);
+        tmpVec.project(camera);
+        if (tmpVec.z < 1) {
+          el.style.display = 'flex';
+          el.style.left = ((tmpVec.x * 0.5 + 0.5) * window.innerWidth) + 'px';
+          el.style.top = ((-tmpVec.y * 0.5 + 0.5) * window.innerHeight) + 'px';
+          const sp = el.querySelector('.npc-speech-3d');
+          const em = el.querySelector('.npc-emoji-3d');
+          if (n.speech_ticks > 0 && n.speech) {
+            sp.style.display = 'block'; sp.textContent = n.speech;
+            em.style.display = 'none';
+          } else if (n.bubble_ticks > 0 && n.bubble) {
+            sp.style.display = 'none';
+            em.style.display = 'grid'; em.textContent = n.bubble;
+          } else {
+            sp.style.display = 'none';
+            em.style.display = 'none';
+          }
+        } else {
+          el.style.display = 'none';
+        }
+      }
+    });
+
+    renderer.render(scene, camera);
+  }
+  requestAnimationFrame(animate);
 
   function connect() {
     const dot = document.getElementById('connDot');

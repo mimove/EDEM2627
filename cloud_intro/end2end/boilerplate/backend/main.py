@@ -25,97 +25,123 @@ except Exception:  # pragma: no cover
     Jsonb = None
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
-log = logging.getLogger("edem-world")
+log = logging.getLogger("edem-village")
 
 ROOT = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = ROOT / "frontend"
-ASSETS_DIR = Path(os.environ.get("ASSETS_DIR", str(ROOT / "assets")))
 INIT_SQL_PATH = ROOT / "init.sql"
 WORLD_CONFIG_PATH = Path(os.environ.get("WORLD_CONFIG", str(ROOT / "world.json")))
 DATABASE_URL = os.environ.get("DATABASE_URL", "").strip()
 TICK_SECONDS = float(os.environ.get("TICK_SECONDS", "0.14"))
 
 ACTION_EMOJI = {
-    "eat": "🍱",
-    "coffee": "☕",
+    "chop": "🪓",
+    "mine": "⛏️",
+    "farm": "🌾",
+    "eat": "🍞",
     "sleep": "💤",
+    "trade": "🪙",
     "chat": "💬",
-    "trade": "🛒",
-    "workout": "🏋️",
-    "garden": "🌱",
-    "repair": "🔧",
-    "pilot": "🧭",
-    "read": "📖",
-    "play": "🎮",
+    "build": "🏗️",
     "attack": "⚔️",
     "disturb": "😠",
     "stimulus": "📡",
     "level_up": "⭐",
-    "build": "🏗️",
-    "idle": "✨",
+    "idle": "🚶",
 }
-
-SKILL_FOR_ACTION = {
-    "eat": "cocina",
-    "coffee": "cocina",
-    "garden": "agricultura",
-    "repair": "carpinteria",
-    "trade": "comercio",
-    "read": "lectura",
-    "workout": "resistencia",
-}
-
-VILLAGE_UPGRADES = [
-    {"id": "well",     "name": "Pozo de piedra",       "prosperity": 18},
-    {"id": "bakery",   "name": "Horno de panadería",   "prosperity": 42},
-    {"id": "library",  "name": "Sala de lectura",      "prosperity": 72},
-    {"id": "festival", "name": "Faroles de la plaza",  "prosperity": 105},
-]
 
 SOCIAL_LINES = {
     "calm": [
-        ("¿Tomamos café?", "¡Ahora mismo!"),
-        ("Qué buen día hace.", "Ideal para pasear."),
-        ("¿Cómo va el huerto?", "Crecen muy bien."),
-        ("¿Comemos en la taberna?", "Yo invito."),
-        ("El pan huele genial.", "Acaba de salir."),
+        ("¡Hace falta madera!", "Voy al bosque."),
+        ("Buen día para construir.", "Vamos con ello."),
+        ("¿Cómo va la cantera?", "Sacando buena piedra."),
+        ("La aldea va creciendo.", "Da gusto verla."),
         ("¿Viste al cerdito?", "Anda por la plaza."),
+        ("Falta comida.", "Pasaré por el huerto."),
     ],
     "tense": [
-        ("Falta leña.", "Habrá que ahorrar."),
-        ("Sube el precio del pan.", "No es justo."),
-        ("Demasiada discusión.", "Calma, vecinos."),
-        ("El taller va atrasado.", "Vamos a ayudar."),
+        ("Falta leña.", "Habrá que trabajar más."),
+        ("Se acaba la piedra.", "No llegamos."),
+        ("Demasiadas disputas.", "Calma, vecinos."),
+        ("Hay que proteger la casa.", "Todos a una."),
     ],
     "conflict": [
         ("¡Es culpa tuya!", "¡No me culpes!"),
         ("¡Sal de mi camino!", "¡Compórtate!"),
-        ("¡Se armó el lío!", "¡Todos a la plaza!"),
-        ("Basta de excusas.", "Esto se rompe."),
+        ("¡Deja de holgazanear!", "¡Hazlo tú!"),
+        ("Se va a perder todo.", "Basta ya."),
     ],
     "ruins": [
-        ("No queda casi nada.", "Toca empezar de cero."),
-        ("Humo en la plaza.", "Aguanta, vecino."),
-        ("Qué pena de aldea.", "Solo cenizas…"),
+        ("Solo quedan cenizas.", "Habrá que empezar."),
+        ("Se ha perdido la aldea.", "Aguanta."),
+        ("Qué silencio.", "No queda nada."),
     ],
 }
 
-TRADE_ITEMS = ["pan caliente", "café", "manzanas", "miel", "madera", "herramienta", "flores"]
-
-# Normalized map anchors (0..1 x, 0..1 y) matching the 32x19 village clearing
-DEFAULT_ANCHORS = {
-    "eat":     [(0.23, 0.36), (0.26, 0.38), (0.29, 0.36)],   # Taberna (NW)
-    "coffee":  [(0.22, 0.35), (0.27, 0.35)],                 # Terraza café (NW)
-    "sleep":   [(0.71, 0.34), (0.76, 0.35), (0.80, 0.34)],   # Casas / Posada (NE)
-    "garden":  [(0.20, 0.69), (0.25, 0.72), (0.30, 0.69)],   # Huerto (SW)
-    "pilot":   [(0.50, 0.50), (0.47, 0.52), (0.53, 0.52)],   # Ayuntamiento / Plaza
-    "chat":    [(0.46, 0.49), (0.54, 0.49), (0.50, 0.56), (0.49, 0.44)], # Plaza central
-    "trade":   [(0.45, 0.70), (0.50, 0.72), (0.55, 0.70)],   # Mercado (S)
-    "workout": [(0.74, 0.68), (0.79, 0.70), (0.77, 0.64)],   # Zona entreno (SE)
-    "repair":  [(0.66, 0.68), (0.69, 0.71), (0.64, 0.65)],   # Taller (SE)
-    "read":    [(0.38, 0.34), (0.42, 0.35)],                 # Biblioteca / Mirador (N)
-    "play":    [(0.57, 0.35), (0.61, 0.36)],                 # Jardín norte
+# Road graph nodes in normalized 0..1 map coords (32x19 village)
+NODES: dict[str, tuple[float, float]] = {
+    "hub":      (0.50, 0.50),  # Central crossroads / plaza
+    "west":     (0.28, 0.50),  # West road junction
+    "east":     (0.72, 0.50),  # East road junction
+    "house1":   (0.28, 0.34),  # Starting main house (NW)
+    "forest":   (0.16, 0.34),  # Forest logging spot (far NW)
+    "quarry":   (0.84, 0.34),  # Stone quarry (far NE)
+    "farm":     (0.28, 0.69),  # Huerto (SW)
+    "well":     (0.41, 0.50),  # Stone well (center-west)
+    "market":   (0.50, 0.69),  # Market stall (S)
+    "house2":   (0.72, 0.34),  # Second house (NE)
+    "workshop": (0.72, 0.69),  # Workshop / forge (SE)
 }
+
+NEIGHBORS: dict[str, list[str]] = {
+    "hub":      ["well", "east", "market"],
+    "well":     ["hub", "west"],
+    "west":     ["well", "house1", "farm"],
+    "house1":   ["west", "forest"],
+    "forest":   ["house1"],
+    "farm":     ["west"],
+    "east":     ["hub", "house2", "workshop"],
+    "house2":   ["east", "quarry"],
+    "quarry":   ["house2"],
+    "workshop": ["east"],
+    "market":   ["hub"],
+}
+
+# Age of Empires building progression!
+BUILDINGS = [
+    {"id": "farm",     "name": "Huerto",          "wood": 10, "stone": 0},
+    {"id": "well",     "name": "Pozo de piedra",  "wood": 8,  "stone": 10},
+    {"id": "market",   "name": "Mercado",         "wood": 18, "stone": 12},
+    {"id": "house2",   "name": "Segunda casa",    "wood": 24, "stone": 18},
+    {"id": "workshop", "name": "Taller y faroles","wood": 30, "stone": 24},
+]
+
+SKILL_FOR_ACTION = {
+    "chop": "tala",
+    "mine": "canteria",
+    "farm": "agricultura",
+    "trade": "comercio",
+    "build": "construccion",
+}
+
+
+def find_path(start: str, goal: str) -> list[str]:
+    if start == goal:
+        return [goal]
+    queue = [[start]]
+    seen = {start}
+    while queue:
+        path = queue.pop(0)
+        node = path[-1]
+        for nxt in NEIGHBORS.get(node, []):
+            if nxt in seen:
+                continue
+            new_p = path + [nxt]
+            if nxt == goal:
+                return new_p
+            seen.add(nxt)
+            queue.append(new_p)
+    return [goal]
 
 
 def compute_phase(tension: float) -> str:
@@ -149,18 +175,14 @@ class WorldStore:
     def __init__(self, config: dict[str, Any]) -> None:
         self.config = config
         self.world_id: str = config["world_id"]
-        self.anchors: dict[str, list[tuple[float, float]]] = {
-            k: [(float(a[0]), float(a[1])) for a in v]
-            for k, v in (config.get("anchors") or DEFAULT_ANCHORS).items()
-        }
         self.conn = None
         self.db_mode = "memory"
 
         self.phase: str = "calm"
-        self.tension: float = 4.0
+        self.tension: float = 0.0
         self.day_count: int = 1
-        self.prosperity: float = 0.0
-        self.unlocked_upgrades: list[str] = []
+        self.resources: dict[str, int] = {"wood": 4, "stone": 2, "food": 12}
+        self.unlocked_buildings: list[str] = []
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
         self.speed: float = 1.0
@@ -170,48 +192,45 @@ class WorldStore:
         self.clients: set[asyncio.Queue[str]] = set()
         self._lock = asyncio.Lock()
 
-        self._init_npcs_from_config()
+        self._init_npcs()
 
-    def _init_npcs_from_config(self) -> None:
-        starts = [(0.44, 0.50), (0.31, 0.71), (0.68, 0.68), (0.29, 0.28)]
+    def _init_npcs(self) -> None:
+        start_nodes = ["house1", "hub", "west", "east"]
         for i, raw in enumerate(self.config["npcs"]):
-            sx, sy = starts[i % len(starts)]
+            nd = start_nodes[i % len(start_nodes)]
+            sx, sy = NODES[nd]
             self.npcs[raw["id"]] = {
                 "npc_id": raw["id"],
                 "name": raw["name"],
                 "role": raw["role"],
                 "color": raw["color"],
-                "look": raw.get("look", {}),
-                "hunger": random.uniform(18, 42),
-                "energy": random.uniform(62, 92),
-                "mood": random.uniform(68, 92),
-                "credits": random.randint(85, 130),
+                "hunger": random.uniform(15, 38),
+                "energy": random.uniform(68, 95),
+                "mood": random.uniform(72, 95),
+                "credits": 20,
                 "x": sx,
                 "y": sy,
-                "target_x": sx,
-                "target_y": sy,
-                "dir_x": 1.0,
-                "dir_y": 0.0,
+                "node": nd,
+                "path": [],
+                "pending_action": None,
+                "pending_target": None,
                 "moving": False,
                 "current_action": "idle",
-                "task_label": "Llegando…",
-                "action_ticks": random.randint(2, 10),
+                "task_label": "En la aldea",
+                "wait_ticks": random.randint(4, 14),
                 "bubble": "",
+                "bubble_ticks": 0,
                 "speech": "",
                 "speech_ticks": 0,
-                "bubble_ticks": 0,
                 "hit_flash": 0,
-                "inventory": random.sample(TRADE_ITEMS, 2),
-                "relations": {},
-                "skills": {"cocina": 1, "agricultura": 1, "carpinteria": 1, "comercio": 1, "lectura": 1, "resistencia": 1},
-                "skill_xp": {"cocina": 0, "agricultura": 0, "carpinteria": 0, "comercio": 0, "lectura": 0, "resistencia": 0},
+                "skills": {"tala": 1, "canteria": 1, "agricultura": 1, "comercio": 1, "construccion": 1},
+                "skill_xp": {"tala": 0, "canteria": 0, "agricultura": 0, "comercio": 0, "construccion": 0},
                 "level": 1,
-                "total_xp": 0,
             }
 
     def connect_db(self) -> None:
         if not DATABASE_URL or psycopg is None:
-            log.warning("DATABASE_URL not set or psycopg unavailable; running in memory mode.")
+            log.warning("Running in memory mode (no PostgreSQL).")
             return
         for attempt in range(1, 8):
             try:
@@ -226,7 +245,7 @@ class WorldStore:
             except Exception as exc:
                 log.warning("DB connect attempt %d failed: %s", attempt, exc)
                 time.sleep(1.5)
-        log.error("Falling back to memory mode after DB retries.")
+        log.error("Falling back to memory mode.")
 
     def close_db(self) -> None:
         if self.conn is not None:
@@ -262,12 +281,15 @@ class WorldStore:
             self.phase = ws["phase"]
             self.tension = float(ws["tension"])
             self.day_count = int(ws["day_count"])
-            self.external_signal = ws["external_signal"]
-            if isinstance(self.external_signal, dict):
-                self.prosperity = float(self.external_signal.get("prosperity", self.prosperity))
-                self.unlocked_upgrades = list(self.external_signal.get("unlocked_upgrades", self.unlocked_upgrades))
+            sig = ws["external_signal"]
+            if isinstance(sig, dict):
+                self.external_signal = sig
+                if isinstance(sig.get("resources"), dict):
+                    self.resources = {k: int(v) for k, v in sig["resources"].items()}
+                if isinstance(sig.get("unlocked_buildings"), list):
+                    self.unlocked_buildings = list(sig["unlocked_buildings"])
 
-        for npc in self.npcs.values():
+        for n in self.npcs.values():
             self.conn.execute(
                 """
                 INSERT INTO npcs (npc_id, world_id, name, role, color, hunger, energy, mood, credits, x, y, current_action)
@@ -275,26 +297,10 @@ class WorldStore:
                 ON CONFLICT (world_id, npc_id) DO NOTHING
                 """,
                 (
-                    npc["npc_id"], self.world_id, npc["name"], npc["role"], npc["color"],
-                    npc["hunger"], npc["energy"], npc["mood"], npc["credits"],
-                    npc["x"], npc["y"], npc["current_action"],
+                    n["npc_id"], self.world_id, n["name"], n["role"], n["color"],
+                    n["hunger"], n["energy"], n["mood"], n["credits"], n["x"], n["y"], n["current_action"],
                 ),
             )
-        rows = self.conn.execute(
-            "SELECT * FROM npcs WHERE world_id = %s", (self.world_id,)
-        ).fetchall()
-        for r in rows:
-            if r["npc_id"] in self.npcs:
-                n = self.npcs[r["npc_id"]]
-                n["hunger"] = float(r["hunger"])
-                n["energy"] = float(r["energy"])
-                n["mood"] = float(r["mood"])
-                n["credits"] = int(r["credits"])
-                # Clamp old grid coordinates (>1.0) into normalized deck coordinates
-                rx, ry = float(r["x"]), float(r["y"])
-                if 0.1 <= rx <= 0.9 and 0.1 <= ry <= 0.9:
-                    n["x"], n["y"] = rx, ry
-                    n["target_x"], n["target_y"] = rx, ry
 
         evs = self.conn.execute(
             """
@@ -308,7 +314,6 @@ class WorldStore:
                 "event_id": int(e["event_id"]),
                 "npc_id": e["npc_id"],
                 "npc_name": self.npcs.get(e["npc_id"], {}).get("name", e["npc_id"]),
-                "target_npc_id": e["target_npc_id"],
                 "action": e["action"],
                 "emoji": ACTION_EMOJI.get(e["action"], "•"),
                 "location": e["location"],
@@ -334,7 +339,6 @@ class WorldStore:
             payload["message"] = message
         if extra:
             payload.update(extra)
-
         ev_id = int(time.time() * 1000) % 1_000_000_000
         ts_iso = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
@@ -343,7 +347,7 @@ class WorldStore:
                 row = self.conn.execute(
                     """
                     INSERT INTO npc_events (world_id, npc_id, target_npc_id, action, location, value, payload_json)
-                    VALUES (%s, %s, %s, %s, %s, %s, %s)
+                    VALUES (%s,%s,%s,%s,%s,%s,%s)
                     RETURNING event_id, created_at
                     """,
                     (self.world_id, npc_id, target_npc_id, action, location, value, Jsonb(payload) if payload else None),
@@ -352,13 +356,12 @@ class WorldStore:
                     ev_id = int(row["event_id"])
                     ts_iso = row["created_at"].isoformat()
             except Exception as exc:
-                log.warning("Failed to persist event: %s", exc)
+                log.warning("Event persist failed: %s", exc)
 
         ev = {
             "event_id": ev_id,
             "npc_id": npc_id,
             "npc_name": self.npcs.get(npc_id, {}).get("name", npc_id),
-            "target_npc_id": target_npc_id,
             "action": action,
             "emoji": ACTION_EMOJI.get(action, "•"),
             "location": location,
@@ -375,8 +378,8 @@ class WorldStore:
             return
         try:
             sig = dict(self.external_signal) if isinstance(self.external_signal, dict) else {}
-            sig["prosperity"] = round(self.prosperity, 1)
-            sig["unlocked_upgrades"] = self.unlocked_upgrades
+            sig["resources"] = self.resources
+            sig["unlocked_buildings"] = self.unlocked_buildings
             self.external_signal = sig
             self.conn.execute(
                 """
@@ -384,11 +387,7 @@ class WorldStore:
                 SET phase=%s, tension=%s, day_count=%s, external_signal=%s, updated_at=NOW()
                 WHERE world_id=%s
                 """,
-                (
-                    self.phase, self.tension, self.day_count,
-                    Jsonb(self.external_signal) if Jsonb is not None else None,
-                    self.world_id,
-                ),
+                (self.phase, self.tension, self.day_count, Jsonb(sig) if Jsonb else None, self.world_id),
             )
             for n in self.npcs.values():
                 self.conn.execute(
@@ -397,215 +396,189 @@ class WorldStore:
                     SET hunger=%s, energy=%s, mood=%s, credits=%s, x=%s, y=%s, current_action=%s, updated_at=NOW()
                     WHERE world_id=%s AND npc_id=%s
                     """,
-                    (
-                        n["hunger"], n["energy"], n["mood"], n["credits"],
-                        n["x"], n["y"], n["current_action"],
-                        self.world_id, n["npc_id"],
-                    ),
+                    (n["hunger"], n["energy"], n["mood"], n["credits"], n["x"], n["y"], n["current_action"], self.world_id, n["npc_id"]),
                 )
         except Exception as exc:
-            log.warning("Failed to persist world state: %s", exc)
+            log.warning("State persist failed: %s", exc)
 
-    def _pick_anchor(self, action: str) -> tuple[float, float]:
-        pts = self.anchors.get(action) or self.anchors["chat"]
-        bx, by = random.choice(pts)
-        return (
-            round(max(0.18, min(0.80, bx + random.uniform(-0.025, 0.025))), 4),
-            round(max(0.20, min(0.78, by + random.uniform(-0.025, 0.025))), 4),
-        )
+    def _next_building(self) -> dict[str, Any] | None:
+        for b in BUILDINGS:
+            if b["id"] not in self.unlocked_buildings:
+                return b
+        return None
 
-    def _choose_action(self, n: dict[str, Any]) -> str:
-        if self.tension >= 58 and random.random() < (0.28 if self.phase == "conflict" else 0.44):
-            return "attack"
-        if n["hunger"] > 64:
-            return "eat"
-        if n["energy"] < 30:
-            return random.choice(["sleep", "coffee"])
-        if n["mood"] < 38:
-            return random.choice(["chat", "play", "garden"])
-
-        role = n["role"].lower()
-        weights = {
-            "eat": 1.0 + n["hunger"] / 70.0,
-            "coffee": 0.95,
-            "sleep": 0.55 + (100 - n["energy"]) / 90.0,
-            "trade": 1.45 if "mercader" in role or "comerc" in role else 0.85,
-            "workout": 1.25 if n["energy"] > 48 else 0.25,
-            "garden": 1.1,
-            "repair": 1.65 if "ingen" in role else 0.75,
-            "pilot": 1.6 if "capitan" in role or "explor" in role else 0.65,
-            "read": 0.8,
-            "play": 0.75,
-            "chat": 1.7,
-            "attack": 0.05 + (self.tension / 100.0) * 1.5,
-        }
-        keys = list(weights.keys())
-        return random.choices(keys, weights=[weights[k] for k in keys], k=1)[0]
-
-    def _gain_learning(self, n: dict[str, Any], action: str) -> None:
-        if self.phase == "ruins":
-            return
+    def _gain_xp(self, n: dict[str, Any], action: str) -> None:
         skill = SKILL_FOR_ACTION.get(action)
         if not skill:
             return
-        # Reading improves learning speed
-        mult = 1.0 + (n["skills"].get("lectura", 1) - 1) * 0.25
-        xp_add = round(random.uniform(12, 20) * mult)
-        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + xp_add
-        n["total_xp"] = n.get("total_xp", 0) + xp_add
-
-        # Prosperity grows from productive work (faster when higher skill!)
-        if action in ("garden", "repair", "trade", "read"):
-            lvl = n["skills"].get(skill, 1)
-            self.prosperity += round(2.2 + lvl * 0.9, 1)
-            self._check_village_upgrades(n)
-
-        cur_lvl = n["skills"].get(skill, 1)
-        need = cur_lvl * 55
-        if n["skill_xp"][skill] >= need:
-            n["skill_xp"][skill] -= need
-            n["skills"][skill] = cur_lvl + 1
+        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + random.randint(14, 22)
+        cur = n["skills"].get(skill, 1)
+        if n["skill_xp"][skill] >= cur * 45:
+            n["skill_xp"][skill] -= cur * 45
+            n["skills"][skill] = cur + 1
             n["level"] = 1 + sum(v - 1 for v in n["skills"].values())
             n["bubble"] = "⭐"
-            n["bubble_ticks"] = 22
-            n["speech"] = f"¡Mejoré en {skill} (Niv {cur_lvl + 1})!"
-            n["speech_ticks"] = 26
-            self._persist_event(
-                n["npc_id"], "level_up", skill,
-                value=cur_lvl + 1,
-                message=f"⭐ {n['name']} subió {skill} a nivel {cur_lvl + 1}",
-            )
+            n["bubble_ticks"] = 20
+            self._persist_event(n["npc_id"], "level_up", skill, value=cur + 1, message=f"⭐ {n['name']} subió {skill} a nivel {cur + 1}")
 
-    def _check_village_upgrades(self, builder: dict[str, Any]) -> None:
-        for up in VILLAGE_UPGRADES:
-            if up["id"] not in self.unlocked_upgrades and self.prosperity >= up["prosperity"]:
-                self.unlocked_upgrades.append(up["id"])
-                builder["bubble"] = "🏗️"
-                builder["bubble_ticks"] = 26
-                builder["speech"] = f"¡Construimos {up['name']}!"
-                builder["speech_ticks"] = 30
-                self._persist_event(
-                    builder["npc_id"], "build", up["id"],
-                    value=round(self.prosperity, 1),
-                    message=f"🏗️ La aldea desbloqueó: {up['name']}",
-                )
+    def _assign_next_task(self, n: dict[str, Any]) -> None:
+        nxt = self._next_building()
+        # Priority 1: construct next building as soon as resources suffice!
+        if nxt and self.phase != "ruins" and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
+            dest = nxt["id"] if nxt["id"] in NODES else "hub"
+            n["pending_action"] = "build"
+            n["pending_target"] = nxt["id"]
+            n["path"] = find_path(n["node"], dest)[1:]
+            n["task_label"] = f"Yendo a construir {nxt['name']}"
+            return
 
-    def _execute_action(self, n: dict[str, Any], action: str, target: dict[str, Any] | None = None) -> None:
-        n["current_action"] = action
-        n["bubble"] = ACTION_EMOJI.get(action, "✨")
+        # Priority 2: survival needs
+        if n["hunger"] > 65 and self.resources["food"] > 0:
+            dest = "house1"
+            n["pending_action"] = "eat"
+            n["path"] = find_path(n["node"], dest)[1:]
+            n["task_label"] = "Yendo a comer"
+            return
+        if n["energy"] < 28:
+            dest = "house2" if ("house2" in self.unlocked_buildings and random.random() < 0.5) else "house1"
+            n["pending_action"] = "sleep"
+            n["path"] = find_path(n["node"], dest)[1:]
+            n["task_label"] = "Yendo a descansar"
+            return
+
+        # Priority 3: conflict when tension high
+        if self.tension >= 58 and random.random() < 0.35:
+            n["pending_action"] = "attack"
+            n["path"] = find_path(n["node"], "hub")[1:]
+            n["task_label"] = "Alterado hacia la plaza"
+            return
+
+        # Priority 4: Age of Empires gathering weighted by what's needed for next building!
+        w_chop = 1.6 + (2.0 if nxt and self.resources["wood"] < nxt["wood"] else 0.0)
+        w_mine = 1.2 + (2.2 if nxt and self.resources["stone"] < nxt["stone"] else 0.0)
+        w_farm = (1.9 if self.resources["food"] < 15 else 1.1) if "farm" in self.unlocked_buildings else 0.0
+        w_trade = 1.4 if "market" in self.unlocked_buildings else 0.0
+        w_chat = 1.1
+
+        choices = [("chop", w_chop), ("mine", w_mine), ("farm", w_farm), ("trade", w_trade), ("chat", w_chat)]
+        choices = [(k, w) for k, w in choices if w > 0]
+        act = random.choices([k for k, _ in choices], weights=[w for _, w in choices], k=1)[0]
+
+        dest_map = {
+            "chop": "forest",
+            "mine": "quarry",
+            "farm": "farm",
+            "trade": "market",
+            "chat": random.choice(["hub", "well"] if "well" in self.unlocked_buildings else ["hub"]),
+        }
+        dest = dest_map[act]
+        n["pending_action"] = act
+        n["path"] = find_path(n["node"], dest)[1:]
+        label_map = {
+            "chop": "Hacia el bosque",
+            "mine": "Hacia la cantera",
+            "farm": "Hacia el huerto",
+            "trade": "Hacia el mercado",
+            "chat": "Hacia la plaza",
+        }
+        n["task_label"] = label_map[act]
+
+    def _finish_action(self, n: dict[str, Any]) -> None:
+        act = n["pending_action"]
+        n["pending_action"] = None
+        if not act:
+            return
+        n["current_action"] = act
+        n["bubble"] = ACTION_EMOJI.get(act, "✨")
         n["bubble_ticks"] = 18
-        self._gain_learning(n, action)
 
-        if action == "eat":
-            n["hunger"] = clamp(n["hunger"] - random.uniform(28, 42))
-            n["mood"] = clamp(n["mood"] + 6)
-            n["credits"] = max(0, n["credits"] - 8)
-            n["task_label"] = "Comiendo en la taberna"
-            self._persist_event(n["npc_id"], "eat", "taberna", value=-8, message=f"{n['name']} comió en la taberna (-8)")
-        elif action == "coffee":
-            n["energy"] = clamp(n["energy"] + 20)
-            n["mood"] = clamp(n["mood"] + 5)
-            n["speech"] = "Qué buen café"
-            n["speech_ticks"] = 18
-            n["task_label"] = "Tomando café"
-            self._persist_event(n["npc_id"], "coffee", "taberna", value=20, message=f"{n['name']} tomó un café")
-        elif action == "sleep":
-            n["energy"] = clamp(n["energy"] + random.uniform(35, 50))
-            n["mood"] = clamp(n["mood"] + 4)
-            n["task_label"] = "Descansando en casa"
-            self._persist_event(n["npc_id"], "sleep", "casas", value=1, message=f"{n['name']} descansó en casa")
-        elif action == "workout":
-            n["energy"] = clamp(n["energy"] - 14)
-            n["hunger"] = clamp(n["hunger"] + 10)
-            n["mood"] = clamp(n["mood"] + 11)
-            n["task_label"] = "Entrenando"
-            self._persist_event(n["npc_id"], "workout", "entrenamiento", value=11, message=f"{n['name']} entrenó (+ánimo)")
-        elif action == "garden":
-            n["mood"] = clamp(n["mood"] + 9)
-            n["credits"] += 4
-            n["speech"] = "Regando el huerto"
-            n["speech_ticks"] = 16
-            n["task_label"] = "Trabajando en el huerto"
-            self._persist_event(n["npc_id"], "garden", "huerto", value=4, message=f"{n['name']} cuidó el huerto (+4)")
-        elif action == "repair":
+        if act == "chop":
+            gain = 2 + n["skills"].get("tala", 1)
+            self.resources["wood"] += gain
+            n["energy"] = clamp(n["energy"] - 7)
+            n["task_label"] = f"Talando (+{gain} madera)"
+            n["speech"] = f"+{gain} madera"
+            n["speech_ticks"] = 14
+            self._gain_xp(n, "chop")
+            self._persist_event(n["npc_id"], "chop", "bosque", value=gain, message=f"{n['name']} taló +{gain} madera")
+        elif act == "mine":
+            gain = 2 + n["skills"].get("canteria", 1)
+            self.resources["stone"] += gain
             n["energy"] = clamp(n["energy"] - 8)
-            n["credits"] += 12
-            n["speech"] = "Arreglando madera"
-            n["speech_ticks"] = 16
-            n["task_label"] = "En el taller"
-            self._persist_event(n["npc_id"], "repair", "taller", value=12, message=f"{n['name']} trabajó en el taller (+12)")
-        elif action == "pilot":
-            n["mood"] = clamp(n["mood"] + 4)
-            n["speech"] = "Todo en orden"
-            n["speech_ticks"] = 16
-            n["task_label"] = "Paseando por la plaza"
-            self._persist_event(n["npc_id"], "pilot", "plaza", value=1, message=f"{n['name']} revisó la plaza")
-        elif action == "read":
-            n["energy"] = clamp(n["energy"] + 8)
-            n["mood"] = clamp(n["mood"] + 7)
-            n["speech"] = "Buena lectura"
-            n["speech_ticks"] = 16
-            n["task_label"] = "Leyendo"
-            self._persist_event(n["npc_id"], "read", "biblioteca", value=1, message=f"{n['name']} estuvo leyendo")
-        elif action == "play":
-            n["mood"] = clamp(n["mood"] + 12)
+            n["task_label"] = f"Picando (+{gain} piedra)"
+            n["speech"] = f"+{gain} piedra"
+            n["speech_ticks"] = 14
+            self._gain_xp(n, "mine")
+            self._persist_event(n["npc_id"], "mine", "cantera", value=gain, message=f"{n['name']} picó +{gain} piedra")
+        elif act == "farm":
+            gain = 3 + n["skills"].get("agricultura", 1)
+            self.resources["food"] += gain
             n["energy"] = clamp(n["energy"] - 5)
-            n["speech"] = "¡Qué buena tarde!"
-            n["speech_ticks"] = 16
-            n["task_label"] = "En el jardín"
-            self._persist_event(n["npc_id"], "play", "jardin", value=12, message=f"{n['name']} se relajó en el jardín")
-        elif action == "trade":
-            item = random.choice(TRADE_ITEMS)
-            delta = random.randint(10, 26)
-            n["credits"] += delta
-            n["mood"] = clamp(n["mood"] + 3)
-            if len(n["inventory"]) < 4 and item not in n["inventory"]:
-                n["inventory"].append(item)
-            n["speech"] = f"Vendí {item}"
-            n["speech_ticks"] = 18
-            n["task_label"] = f"En el mercado ({item})"
-            self._persist_event(n["npc_id"], "trade", "mercado", value=delta, message=f"{n['name']} vendió {item} (+{delta})")
-        elif action == "chat":
-            if target is None:
-                others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-                target = random.choice(others) if others else None
+            n["task_label"] = f"Cosechando (+{gain} comida)"
+            n["speech"] = f"+{gain} comida"
+            n["speech_ticks"] = 14
+            self._gain_xp(n, "farm")
+            self._persist_event(n["npc_id"], "farm", "huerto", value=gain, message=f"{n['name']} cosechó +{gain} comida")
+        elif act == "build":
+            nxt = self._next_building()
+            if nxt and self.resources["wood"] >= nxt["wood"] and self.resources["stone"] >= nxt["stone"]:
+                self.resources["wood"] -= nxt["wood"]
+                self.resources["stone"] -= nxt["stone"]
+                self.unlocked_buildings.append(nxt["id"])
+                n["mood"] = clamp(n["mood"] + 15)
+                n["speech"] = f"¡Construido: {nxt['name']}!"
+                n["speech_ticks"] = 28
+                n["task_label"] = f"Construyó {nxt['name']}"
+                self._gain_xp(n, "build")
+                self._persist_event(n["npc_id"], "build", nxt["id"], value=1, message=f"🏗️ {n['name']} construyó: {nxt['name']}")
+                self._persist_state()
+        elif act == "eat":
+            if self.resources["food"] > 0:
+                self.resources["food"] = max(0, self.resources["food"] - 2)
+                n["hunger"] = clamp(n["hunger"] - 42)
+                n["mood"] = clamp(n["mood"] + 6)
+                n["task_label"] = "Comiendo en casa"
+                self._persist_event(n["npc_id"], "eat", "casa", value=-2, message=f"{n['name']} comió en casa")
+        elif act == "sleep":
+            n["energy"] = clamp(n["energy"] + 45)
+            n["mood"] = clamp(n["mood"] + 5)
+            n["task_label"] = "Descansando"
+            self._persist_event(n["npc_id"], "sleep", "casa", value=1, message=f"{n['name']} descansó")
+        elif act == "trade":
+            gain = random.randint(8, 18) + n["skills"].get("comercio", 1) * 2
+            n["credits"] += gain
+            n["speech"] = f"+{gain} monedas"
+            n["speech_ticks"] = 14
+            n["task_label"] = "Comerciando"
+            self._gain_xp(n, "trade")
+            self._persist_event(n["npc_id"], "trade", "mercado", value=gain, message=f"{n['name']} comerció (+{gain} monedas)")
+        elif act == "chat":
+            others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
+            target = random.choice(others) if others else None
             pair = random.choice(SOCIAL_LINES.get(self.phase, SOCIAL_LINES["calm"]))
             n["mood"] = clamp(n["mood"] + 8)
             n["speech"] = pair[0]
-            n["speech_ticks"] = 24
+            n["speech_ticks"] = 22
             n["task_label"] = f"Hablando con {target['name']}" if target else "Saludando"
             if target:
+                target["speech"] = pair[1]
+                target["speech_ticks"] = 22
                 target["mood"] = clamp(target["mood"] + 6)
-                target["speech"] = pair[1]
-                target["speech_ticks"] = 24
-                target["bubble"] = "💬"
-                target["bubble_ticks"] = 18
-                n["relations"][target["npc_id"]] = n["relations"].get(target["npc_id"], 0) + 1
-                target["relations"][n["npc_id"]] = target["relations"].get(n["npc_id"], 0) + 1
-            msg = f"{n['name']} → {target['name']}: \"{pair[0]}\"" if target else f"{n['name']} saludó"
-            self._persist_event(n["npc_id"], "chat", "plaza", target["npc_id"] if target else None, value=1, message=msg)
-        elif action == "attack":
-            if target is None:
-                others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-                target = random.choice(others) if others else None
+            self._persist_event(n["npc_id"], "chat", "plaza", target["npc_id"] if target else None, value=1, message=f"{n['name']}: \"{pair[0]}\"")
+        elif act == "attack":
+            others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
+            target = random.choice(others) if others else None
             pair = random.choice(SOCIAL_LINES["conflict"])
-            n["mood"] = clamp(n["mood"] - 8)
             n["speech"] = pair[0]
-            n["speech_ticks"] = 24
-            n["task_label"] = f"Discutiendo con {target['name']}" if target else "Alterado"
+            n["speech_ticks"] = 22
             if target:
-                target["mood"] = clamp(target["mood"] - 18)
-                target["energy"] = clamp(target["energy"] - 10)
+                target["mood"] = clamp(target["mood"] - 16)
                 target["hit_flash"] = 14
-                target["bubble"] = "💢"
-                target["bubble_ticks"] = 20
                 target["speech"] = pair[1]
-                target["speech_ticks"] = 24
-                n["relations"][target["npc_id"]] = n["relations"].get(target["npc_id"], 0) - 2
-            self.tension = clamp(self.tension + random.uniform(2.5, 4.8))
+                target["speech_ticks"] = 22
+            self.tension = clamp(self.tension + random.uniform(3.0, 5.5))
             self.phase = compute_phase(self.tension)
-            msg = f"{n['name']} discutió con {target['name']}" if target else f"{n['name']} perdió los nervios"
-            self._persist_event(n["npc_id"], "attack", "plaza", target["npc_id"] if target else None, value=round(self.tension, 1), message=msg)
+            self._persist_event(n["npc_id"], "attack", "plaza", target["npc_id"] if target else None, value=round(self.tension, 1), message=f"{n['name']} discutió en la plaza")
 
     async def step(self) -> None:
         async with self._lock:
@@ -617,10 +590,8 @@ class WorldStore:
 
             dt_scale = TICK_SECONDS / 0.7
             for n in self.npcs.values():
-                n["hunger"] = clamp(n["hunger"] + 0.55 * self.speed * dt_scale)
-                n["energy"] = clamp(n["energy"] - 0.35 * self.speed * dt_scale)
-                if self.phase in ("conflict", "ruins"):
-                    n["mood"] = clamp(n["mood"] - 0.5 * self.speed * dt_scale)
+                n["hunger"] = clamp(n["hunger"] + 0.45 * self.speed * dt_scale)
+                n["energy"] = clamp(n["energy"] - 0.30 * self.speed * dt_scale)
                 if n["bubble_ticks"] > 0:
                     n["bubble_ticks"] -= 1
                 if n["speech_ticks"] > 0:
@@ -628,45 +599,32 @@ class WorldStore:
                 if n["hit_flash"] > 0:
                     n["hit_flash"] -= 1
 
-                # Smooth continuous walking in normalized 0..1 deck coordinates
-                dx = n["target_x"] - n["x"]
-                dy = n["target_y"] - n["y"]
-                dist = (dx * dx + dy * dy) ** 0.5
-                step_len = 0.0085 * self.speed
-                if dist > step_len:
-                    nx = dx / dist
-                    ny = dy / dist
-                    n["x"] += nx * step_len
-                    n["y"] += ny * step_len
-                    n["dir_x"] = round(nx, 3)
-                    n["dir_y"] = round(ny, 3)
-                    n["moving"] = True
-                else:
-                    n["x"], n["y"] = n["target_x"], n["target_y"]
-                    n["moving"] = False
-                    if n["action_ticks"] > 0:
-                        n["action_ticks"] -= 1
+                # Follow road waypoint path strictly!
+                if n["path"]:
+                    nxt_node = n["path"][0]
+                    tx, ty = NODES[nxt_node]
+                    dx = tx - n["x"]
+                    dy = ty - n["y"]
+                    dist = (dx * dx + dy * dy) ** 0.5
+                    step_len = 0.0082 * self.speed
+                    if dist > step_len:
+                        n["x"] += (dx / dist) * step_len
+                        n["y"] += (dy / dist) * step_len
+                        n["moving"] = True
                     else:
-                        if random.random() < 0.25:
-                            # Free casual stroll inside the ship corridors
-                            n["target_x"] = round(random.uniform(0.22, 0.76), 4)
-                            n["target_y"] = round(random.uniform(0.24, 0.74), 4)
-                            n["current_action"] = "idle"
-                            n["task_label"] = "Paseando"
-                            n["action_ticks"] = random.randint(8, 18)
-                        else:
-                            act = self._choose_action(n)
-                            target = None
-                            if act in ("chat", "attack"):
-                                others = [o for o in self.npcs.values() if o["npc_id"] != n["npc_id"]]
-                                if others:
-                                    target = random.choice(others)
-                                    n["target_x"] = round(max(0.20, min(0.78, target["x"] + random.uniform(-0.04, 0.04))), 4)
-                                    n["target_y"] = round(max(0.22, min(0.76, target["y"] + random.uniform(-0.03, 0.03))), 4)
-                            else:
-                                n["target_x"], n["target_y"] = self._pick_anchor(act)
-                            self._execute_action(n, act, target=target)
-                            n["action_ticks"] = random.randint(24, 46)
+                        n["x"], n["y"] = tx, ty
+                        n["node"] = nxt_node
+                        n["path"].pop(0)
+                        if not n["path"]:
+                            n["moving"] = False
+                            self._finish_action(n)
+                            n["wait_ticks"] = random.randint(16, 28)
+                else:
+                    n["moving"] = False
+                    if n["wait_ticks"] > 0:
+                        n["wait_ticks"] -= 1
+                    else:
+                        self._assign_next_task(n)
 
             if self.tick_count % 22 == 0:
                 self._persist_state()
@@ -681,8 +639,8 @@ class WorldStore:
             n["hit_flash"] = 14
             n["bubble"] = "😠"
             n["bubble_ticks"] = 22
-            n["speech"] = random.choice(["¡Eh, para!", "¡Déjame en paz!", "¿Qué haces?"])
-            n["speech_ticks"] = 24
+            n["speech"] = random.choice(["¡Eh, para!", "¡Déjame trabajar!", "¿Qué haces?"])
+            n["speech_ticks"] = 22
             self.tension = clamp(self.tension + random.uniform(4.5, 7.5))
             old_phase = self.phase
             self.phase = compute_phase(self.tension)
@@ -696,30 +654,19 @@ class WorldStore:
 
     async def apply_stimulus(self, body: StimulusBody) -> dict[str, Any]:
         async with self._lock:
-            self.external_signal = {
-                "source": body.source,
-                "kind": body.kind,
-                "value": body.value,
-                "message": body.message,
-                "ts": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-            }
+            sig = dict(self.external_signal) if isinstance(self.external_signal, dict) else {}
+            sig["last_stimulus"] = {"source": body.source, "kind": body.kind, "value": body.value, "message": body.message}
+            self.external_signal = sig
             if body.tension_delta:
                 self.tension = clamp(self.tension + body.tension_delta)
                 self.phase = compute_phase(self.tension)
-                if body.tension_delta > 0:
-                    for n in self.npcs.values():
-                        n["mood"] = clamp(n["mood"] - body.tension_delta * 0.8)
             msg = body.message or f"Señal {body.source}/{body.kind}: {body.value}"
-            self._persist_event(
-                "system", "stimulus", None, value=body.value, message=msg,
-                extra={"source": body.source, "kind": body.kind},
-            )
+            self._persist_event("system", "stimulus", None, value=body.value, message=msg)
             self._persist_state()
             await self._broadcast()
             return self.snapshot()
 
     def snapshot(self) -> dict[str, Any]:
-        has_deck = (ASSETS_DIR / "deck.png").exists()
         return {
             "world": {
                 "world_id": self.world_id,
@@ -727,20 +674,17 @@ class WorldStore:
                 "theme": self.config["theme"],
                 "grid": self.config["grid"],
                 "palette": self.config["palette"],
-                "zones": self.config["zones"],
-                "deck_image": "/assets/deck.png" if has_deck else None,
             },
             "state": {
                 "phase": self.phase,
                 "tension": round(self.tension, 1),
-                "prosperity": round(self.prosperity, 1),
-                "unlocked_upgrades": self.unlocked_upgrades,
-                "next_upgrade": next((u for u in VILLAGE_UPGRADES if u["id"] not in self.unlocked_upgrades), None),
+                "resources": self.resources,
+                "unlocked_buildings": self.unlocked_buildings,
+                "next_building": self._next_building(),
                 "day_count": self.day_count,
                 "paused": self.paused,
                 "speed": self.speed,
                 "db_mode": self.db_mode,
-                "external_signal": self.external_signal,
             },
             "npcs": list(self.npcs.values()),
             "events": self.recent_events[:16],
@@ -789,10 +733,8 @@ async def lifespan(_: FastAPI):
         store.close_db()
 
 
-app = FastAPI(title="EDEM Virtual World", lifespan=lifespan)
+app = FastAPI(title="EDEM Virtual Village", lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(FRONTEND_DIR)), name="static")
-if ASSETS_DIR.exists():
-    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 
 
 @app.get("/")
@@ -812,7 +754,6 @@ async def interact_npc(npc_id: str) -> dict[str, Any]:
 
 @app.post("/api/stimulus")
 async def stimulus(body: StimulusBody) -> dict[str, Any]:
-    """Generic external input hook (IoT sensor, Pub/Sub event, script, etc.)."""
     return await store.apply_stimulus(body)
 
 

@@ -2,12 +2,12 @@
   const canvas = document.getElementById('worldCanvas');
   const ctx = canvas.getContext('2d');
 
-  // Higher-resolution 16-bit pixel-art map (32 x 19 tiles @ 16px = 512 x 304 native)
+  // Higher-resolution 16-bit pixel-art map (32 x 19 tiles @ 16px = 512 x 304)
   const TILE = 16;
   const MAP_W = 32;
   const MAP_H = 19;
-  const VW = MAP_W * TILE; // 512
-  const VH = MAP_H * TILE; // 304
+  const VW = MAP_W * TILE;
+  const VH = MAP_H * TILE;
 
   const buf = document.createElement('canvas');
   buf.width = VW;
@@ -36,84 +36,67 @@
 
   const NPC_SPRITE_KEYS = ['samuraiBlue', 'ninjaBlue', 'samuraiGreen', 'samuraiBlue'];
 
-  // Realistic village zones with crisp wooden signposts matching backend actions
-  const SIGNS = [
-    { label: 'Taberna',     tx: 7.4,  ty: 5.5 },
-    { label: 'Biblioteca',  tx: 12.8, ty: 5.5 },
-    { label: 'Casas',       tx: 24.4, ty: 5.4 },
-    { label: 'Plaza',       tx: 16.0, ty: 9.0 },
-    { label: 'Huerto',      tx: 7.8,  ty: 11.7 },
-    { label: 'Mercado',     tx: 16.0, ty: 11.8 },
-    { label: 'Taller',      tx: 22.8, ty: 11.7 },
+  // Always present: forest (NW), quarry (NE), starting house1 (NW), perimeter trees
+  const BASE_SCENERY = [
+    // Dense forest (logging area - far NW)
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.4, ty: 1.6 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 2.8, ty: 2.2 },
+    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 1.2, ty: 4.8 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 0.0, ty: 9.2 },
+    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 0.6, ty: 13.6 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.6, ty: 13.8 },
+    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.8, ty: 8.6 },
+    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 12.2, ty: 15.8 },
+    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 19.2, ty: 15.8 },
+
+    // Starting main house (house1) — ONLY building at Day 1!
+    { img: 'village', sx: 192, sy: 112, sw: 64, sh: 80, tx: 6.9, ty: 1.4 },
+    { img: 'pot', tx: 10.9, ty: 5.8 },
+    { img: 'crate', tx: 6.1, ty: 5.8 },
+
+    // Stone Quarry rocks (far NE)
+    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 26.8, ty: 3.4 },
+    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 28.2, ty: 4.1 },
+    { img: 'crate', tx: 26.2, ty: 6.2 },
+
+    // Bushes & grass tufts
+    { img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 4.2, ty: 7.4 },
+    { img: 'village', sx: 80, sy: 80, sw: 16, sh: 16, tx: 26.0, ty: 7.8 },
+    { img: 'grass', tx: 11.4, ty: 7.6 },
+    { img: 'grass', tx: 19.8, ty: 7.8 },
+    { img: 'grass', tx: 13.0, ty: 12.8 },
+    { img: 'grass', tx: 18.8, ty: 12.6 },
   ];
 
-  // Y-sorted scenery (buildings, trees, stalls, props)
-  const SCENERY = [
-    // Perimeter lush forest frame
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: -0.4, ty: -0.4 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 2.6, ty: -0.2 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.8, ty: -0.3 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 26.8, ty: 0.2 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: -0.5, ty: 6.2 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 0.5, ty: 10.6 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 29.0, ty: 6.5 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 29.2, ty: 11.0 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: -0.3, ty: 15.6 },
-    { img: 'village', sx: 0, sy: 96, sw: 48, sh: 48, tx: 28.6, ty: 15.4 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 10.8, ty: 15.8 },
-    { img: 'village', sx: 48, sy: 96, sw: 32, sh: 48, tx: 19.8, ty: 15.8 },
+  // Dynamic Age of Empires buildings unlocked as villagers gather wood & stone!
+  const UPGRADE_SCENERY = {
+    farm: [
+      { img: 'crate', tx: 6.4, ty: 12.0 },
+      { img: 'pot', tx: 11.2, ty: 12.6 },
+    ],
+    well: [
+      { img: 'village', sx: 144, sy: 80, sw: 32, sh: 32, tx: 12.1, ty: 7.4 },
+    ],
+    market: [
+      { img: 'village', sx: 256, sy: 160, sw: 64, sh: 32, tx: 14.0, ty: 11.6 },
+      { img: 'crate', tx: 13.0, ty: 12.4 },
+      { img: 'crate', tx: 18.2, ty: 12.5 },
+    ],
+    house2: [
+      { img: 'village', sx: 256, sy: 80, sw: 64, sh: 80, tx: 20.8, ty: 1.2 },
+      { img: 'pot', tx: 20.1, ty: 5.8 },
+    ],
+    workshop: [
+      { img: 'village', sx: 176, sy: 0, sw: 48, sh: 48, tx: 21.5, ty: 11.2 },
+      { img: 'crate', tx: 20.6, ty: 13.8 },
+      { img: 'crate', tx: 24.6, ty: 13.6 },
+    ],
+  };
 
-    // NW: Taberna (comida y café)
-    { img: 'village', sx: 192, sy: 112, sw: 64, sh: 80, tx: 5.4, ty: 1.0 },
-    { img: 'crate', tx: 4.5, ty: 5.8 },
-    { img: 'pot', tx: 9.8, ty: 5.6 },
+  // Ambient village pig wandering near center road
+  const pig = { x: 14.5, y: 10.6, tx: 16.5, ty: 10.8, facing: 1, timer: 2.2, phase: 0 };
 
-    // N: Biblioteca / Mirador
-    { img: 'village', sx: 176, sy: 0, sw: 48, sh: 48, tx: 11.3, ty: 2.2 },
-    { img: 'village', sx: 256, sy: 160, sw: 64, sh: 32, tx: 14.8, ty: 3.6 },
-
-    // NE: Casas / Posada (descanso)
-    { img: 'village', sx: 256, sy: 80, sw: 64, sh: 80, tx: 22.2, ty: 0.8 },
-    { img: 'pot', tx: 21.5, ty: 5.6 },
-    { img: 'pot', tx: 26.5, ty: 5.6 },
-
-    // Center: Fuente / Plaza del pueblo
-    { img: 'village', sx: 144, sy: 80, sw: 32, sh: 32, tx: 15.0, ty: 7.5 },
-    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 12.8, ty: 6.4 },
-    { img: 'village', sx: 32, sy: 48, sw: 16, sh: 48, tx: 18.2, ty: 6.4 },
-
-    // SW: Huerto & Granja props
-    { img: 'crate', tx: 4.4, ty: 12.4 },
-    { img: 'crate', tx: 5.5, ty: 12.5 },
-    { img: 'pot', tx: 10.2, ty: 12.8 },
-
-    // S: Mercado del pueblo
-    { img: 'village', sx: 256, sy: 160, sw: 64, sh: 32, tx: 14.0, ty: 12.2 },
-    { img: 'crate', tx: 13.0, ty: 13.0 },
-    { img: 'crate', tx: 18.4, ty: 13.1 },
-    { img: 'pot', tx: 18.8, ty: 12.2 },
-
-    // SE: Taller & Entrenamiento
-    { img: 'village', sx: 176, sy: 0, sw: 48, sh: 48, tx: 21.2, ty: 11.4 },
-    { img: 'crate', tx: 20.6, ty: 14.2 },
-    { img: 'crate', tx: 24.4, ty: 14.0 },
-
-    // Bushes & grass details across the clearing
-    { img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 4.2, ty: 7.6 },
-    { img: 'village', sx: 80, sy: 80, sw: 16, sh: 16, tx: 27.0, ty: 7.8 },
-    { img: 'village', sx: 64, sy: 80, sw: 16, sh: 16, tx: 26.8, ty: 14.6 },
-    { img: 'grass', tx: 10.5, ty: 9.2 },
-    { img: 'grass', tx: 20.2, ty: 8.6 },
-    { img: 'grass', tx: 11.8, ty: 13.8 },
-    { img: 'grass', tx: 19.6, ty: 13.6 },
-    { img: 'grass', tx: 16.0, ty: 14.8 },
-  ];
-
-  // Cute ambient village pig wandering near the garden & plaza
-  const pig = { x: 10.4, y: 12.8, tx: 12.2, ty: 13.4, facing: 1, timer: 2.2, phase: 0 };
-
-  // Drifting cherry blossom petals
-  const petals = Array.from({ length: 28 }, () => ({
+  const petals = Array.from({ length: 24 }, () => ({
     x: Math.random() * VW,
     y: Math.random() * VH,
     vx: 6 + Math.random() * 10,
@@ -121,8 +104,8 @@
     frame: Math.floor(Math.random() * 6),
     a: 0.65 + Math.random() * 0.35,
   }));
-
   const embers = [];
+
   let snapshot = null;
   let smoothNpcs = {};
   let ripples = [];
@@ -151,11 +134,7 @@
   }
 
   function normToBuf(nx, ny) {
-    // Map backend normalized 0..1 coords straight onto our 32x19 village canvas
-    return {
-      x: Math.max(3.6, Math.min(27.8, nx * MAP_W)) * TILE,
-      y: Math.max(5.2, Math.min(15.2, ny * MAP_H)) * TILE,
-    };
+    return { x: nx * VW, y: ny * VH };
   }
 
   function getScreenRect() {
@@ -168,8 +147,8 @@
     return { x: (availW - dw) * 0.5, y: (availH - dh) * 0.5, w: dw, h: dh, scale };
   }
 
-  function drawGround(t) {
-    // Meadow grass with rich organic texture
+  function drawGround(t, built) {
+    // Grass base
     bctx.fillStyle = '#5fa03d';
     bctx.fillRect(0, 0, VW, VH);
 
@@ -183,117 +162,84 @@
           bctx.fillStyle = '#68aa45';
           bctx.fillRect(x * TILE, y * TILE, TILE, TILE);
         }
-        // Subtle wildflower speckles
         if ((x * 11 + y * 13) % 23 === 0) {
           bctx.fillStyle = (x + y) % 2 === 0 ? '#fef08a' : '#fbcfe8';
           bctx.fillRect(x * TILE + 4, y * TILE + 5, 2, 2);
-          bctx.fillStyle = '#fef9c3';
-          bctx.fillRect(x * TILE + 10, y * TILE + 10, 2, 2);
         }
       }
     }
 
-    // Connected dirt roads between all village zones
+    // Main dirt roads matching backend NODES graph exactly!
     bctx.fillStyle = '#b98b5b';
-    bctx.fillRect(6 * TILE, 8.6 * TILE, 20 * TILE, 1.8 * TILE);     // main east-west road
-    bctx.fillRect(14.8 * TILE, 5.2 * TILE, 2.4 * TILE, 8.8 * TILE);  // north-south spine
-    bctx.fillRect(6.8 * TILE, 5.8 * TILE, 1.8 * TILE, 7.6 * TILE);   // west lane (Taberna <-> Huerto)
-    bctx.fillRect(23.4 * TILE, 5.6 * TILE, 1.8 * TILE, 7.4 * TILE);  // east lane (Casas <-> Taller)
+    // Horizontal main road (west <-> well <-> hub <-> east)
+    bctx.fillRect(8.2 * TILE, 8.8 * TILE, 15.6 * TILE, 1.4 * TILE);
+    // House1 <-> west <-> farm
+    bctx.fillRect(8.2 * TILE, 5.8 * TILE, 1.4 * TILE, 3.8 * TILE);
+    // Forest <-> house1
+    bctx.fillRect(4.8 * TILE, 5.8 * TILE, 4.2 * TILE, 1.2 * TILE);
+    // East <-> quarry
+    bctx.fillRect(22.4 * TILE, 5.8 * TILE, 1.4 * TILE, 3.8 * TILE);
+    bctx.fillRect(23.2 * TILE, 5.8 * TILE, 4.0 * TILE, 1.2 * TILE);
 
-    // Central cobblestone plaza
+    // Central dirt square
     bctx.fillStyle = '#c89e72';
     bctx.beginPath();
-    bctx.roundRect(12.2 * TILE, 6.8 * TILE, 7.6 * TILE, 5.0 * TILE, 12);
+    bctx.roundRect(14.0 * TILE, 8.2 * TILE, 4.0 * TILE, 2.6 * TILE, 8);
     bctx.fill();
-    if (IMG.village.complete && IMG.village.naturalWidth) {
-      bctx.drawImage(IMG.village, 96, 48, 48, 32, 14.5 * TILE, 9.6 * TILE, 48, 32);
+
+    // Dynamic road spurs + foundations as buildings unlock!
+    if (built.includes('farm')) {
+      bctx.fillStyle = '#b98b5b';
+      bctx.fillRect(8.2 * TILE, 9.6 * TILE, 1.4 * TILE, 3.8 * TILE);
+      // Cultivated soil & swaying crops
+      bctx.fillStyle = '#6f4e31';
+      bctx.beginPath();
+      bctx.roundRect(7.0 * TILE, 12.2 * TILE, 4.0 * TILE, 2.7 * TILE, 6);
+      bctx.fill();
+      for (let row = 0; row < 3; row++) {
+        bctx.fillStyle = '#533822';
+        bctx.fillRect(7.4 * TILE, (12.6 + row * 0.78) * TILE, 3.2 * TILE, 6);
+        for (let col = 0; col < 5; col++) {
+          const sway = Math.round(Math.sin(t * 2 + col + row) * 0.5);
+          bctx.fillStyle = row === 1 ? '#f59e0b' : '#4ade80';
+          bctx.fillRect((7.6 + col * 0.62) * TILE + sway, (12.5 + row * 0.78) * TILE, 4, 4);
+        }
+      }
+    } else {
+      // Unbuilt farm plot outline (dashed)
+      bctx.strokeStyle = 'rgba(255,255,255,0.28)';
+      bctx.setLineDash([4, 4]);
+      bctx.strokeRect(7.2 * TILE, 12.4 * TILE, 3.6 * TILE, 2.2 * TILE);
+      bctx.setLineDash([]);
     }
 
-    // Farm / Huerto soil beds with crops (SW)
-    bctx.fillStyle = '#6f4e31';
-    bctx.beginPath();
-    bctx.roundRect(5.8 * TILE, 12.2 * TILE, 4.1 * TILE, 2.8 * TILE, 6);
-    bctx.fill();
-    for (let row = 0; row < 3; row++) {
-      bctx.fillStyle = '#533822';
-      bctx.fillRect(6.2 * TILE, (12.6 + row * 0.8) * TILE, 3.3 * TILE, 6);
-      for (let col = 0; col < 5; col++) {
-        const sway = Math.round(Math.sin(t * 2 + col + row) * 0.5);
-        bctx.fillStyle = row === 1 ? '#f59e0b' : '#4ade80';
-        bctx.fillRect((6.4 + col * 0.65) * TILE + sway, (12.5 + row * 0.8) * TILE, 4, 4);
+    if (built.includes('market')) {
+      bctx.fillStyle = '#b98b5b';
+      bctx.fillRect(15.3 * TILE, 10.4 * TILE, 1.4 * TILE, 3.2 * TILE);
+      if (IMG.village.complete && IMG.village.naturalWidth) {
+        bctx.drawImage(IMG.village, 96, 48, 48, 32, 14.5 * TILE, 10.4 * TILE, 48, 32);
       }
     }
 
-    // Small tavern outdoor dining terrace (wooden deck, NW)
-    bctx.fillStyle = '#8b623c';
-    bctx.fillRect(6.0 * TILE, 6.0 * TILE, 2.8 * TILE, 1.2 * TILE);
-    bctx.fillStyle = '#6e4a2a';
-    bctx.fillRect(6.3 * TILE, 6.2 * TILE, 10, 6);
-    bctx.fillRect(7.6 * TILE, 6.2 * TILE, 10, 6);
-
-    // Small tranquil pond (NE edge)
-    bctx.fillStyle = '#2b82a8';
-    bctx.beginPath();
-    bctx.ellipse(27.0 * TILE, 9.8 * TILE, 1.9 * TILE, 1.2 * TILE, 0, 0, Math.PI * 2);
-    bctx.fill();
-    bctx.fillStyle = '#60b6d9';
-    bctx.beginPath();
-    bctx.ellipse(26.7 * TILE + Math.sin(t * 2) * 2, 9.6 * TILE, 0.7 * TILE, 0.35 * TILE, 0, 0, Math.PI * 2);
-    bctx.fill();
-
-    // Animated golden lanterns flanking central plaza
-    if (IMG.waterAnim.complete && IMG.waterAnim.naturalWidth) {
-      const f = Math.floor(t * 4) % 4;
-      bctx.drawImage(IMG.waterAnim, f * 16, 0, 16, 16, 13.6 * TILE, 8.8 * TILE, 16, 16);
-      bctx.drawImage(IMG.waterAnim, f * 16, 0, 16, 16, 17.4 * TILE, 8.8 * TILE, 16, 16);
-    }
-
-    // Dirt pebbles detail
-    bctx.fillStyle = '#9c7148';
-    for (let i = 0; i < 48; i++) {
-      const px = ((i * 61) % (VW - 128)) + 64;
-      const py = 8.6 * TILE + ((i * 17) % 24);
-      bctx.fillRect(px, py, 2, 2);
-    }
-
-    // Autonomous unlocked village upgrades (persisted in Postgres!)
-    const ups = (snapshot && snapshot.state && snapshot.state.unlocked_upgrades) || [];
-    if (ups.includes('well')) {
-      // Stone well on west side of plaza
-      bctx.fillStyle = '#64748b';
-      bctx.beginPath(); bctx.roundRect(11.0 * TILE, 8.6 * TILE, 18, 16, 5); bctx.fill();
-      bctx.fillStyle = '#38bdf8';
-      bctx.fillRect(11.0 * TILE + 4, 8.6 * TILE + 4, 10, 7);
-      bctx.fillStyle = '#78350f';
-      bctx.fillRect(11.0 * TILE + 1, 8.6 * TILE - 7, 16, 4);
-    }
-    if (ups.includes('bakery')) {
-      // Warm stone bakery oven beside tavern
-      bctx.fillStyle = '#7c2d12';
-      bctx.beginPath(); bctx.roundRect(9.5 * TILE, 6.1 * TILE, 20, 16, 5); bctx.fill();
-      bctx.fillStyle = '#fb923c';
-      bctx.fillRect(9.5 * TILE + 6, 6.1 * TILE + 8, 8, 6);
-      bctx.fillStyle = '#d6d3d1';
-      bctx.fillRect(9.5 * TILE + 13, 6.1 * TILE - 6, 4, 8);
-    }
-    if (ups.includes('library')) {
-      // Cozy outdoor reading pavilion near library
-      bctx.fillStyle = '#8b5e34';
-      bctx.fillRect(13.8 * TILE, 5.2 * TILE, 28, 10);
-      bctx.fillStyle = '#fef3c7';
-      bctx.fillRect(14.1 * TILE, 5.4 * TILE, 6, 5);
-      bctx.fillRect(14.9 * TILE, 5.4 * TILE, 6, 5);
-    }
-    if (ups.includes('festival')) {
-      // Glowing garland lanterns across the central plaza
-      const colors = ['#facc15', '#fb7185', '#38bdf8', '#4ade80'];
-      for (let i = 0; i < 6; i++) {
-        const lx = (12.8 + i * 1.2) * TILE;
-        const ly = 7.4 * TILE + Math.round(Math.sin(t * 2 + i) * 1);
-        bctx.fillStyle = colors[i % colors.length];
-        bctx.fillRect(Math.round(lx), Math.round(ly), 4, 5);
+    if (built.includes('workshop')) {
+      bctx.fillStyle = '#b98b5b';
+      bctx.fillRect(22.4 * TILE, 9.6 * TILE, 1.4 * TILE, 3.6 * TILE);
+      // Glowing plaza lanterns unlocked with final upgrade!
+      if (IMG.waterAnim.complete && IMG.waterAnim.naturalWidth) {
+        const f = Math.floor(t * 4) % 4;
+        bctx.drawImage(IMG.waterAnim, f * 16, 0, 16, 16, 13.8 * TILE, 8.6 * TILE, 16, 16);
+        bctx.drawImage(IMG.waterAnim, f * 16, 0, 16, 16, 17.4 * TILE, 8.6 * TILE, 16, 16);
       }
     }
+
+    // Small quarry stone patch (NE)
+    bctx.fillStyle = '#78716c';
+    bctx.beginPath();
+    bctx.ellipse(27.0 * TILE, 6.2 * TILE, 1.9 * TILE, 1.1 * TILE, 0, 0, Math.PI * 2);
+    bctx.fill();
+    bctx.fillStyle = '#a8a29e';
+    bctx.fillRect(26.2 * TILE, 5.8 * TILE, 6, 5);
+    bctx.fillRect(27.4 * TILE, 6.3 * TILE, 8, 6);
   }
 
   function updatePig(dt) {
@@ -302,13 +248,13 @@
     const dy = pig.ty - pig.y;
     const d = Math.hypot(dx, dy);
     if (d > 0.08) {
-      pig.x += (dx / d) * dt * 1.1;
-      pig.y += (dy / d) * dt * 1.1;
+      pig.x += (dx / d) * dt * 0.9;
+      pig.y += (dy / d) * dt * 0.9;
       pig.facing = dx >= 0 ? -1 : 1;
       pig.phase += dt * 7;
     } else if (pig.timer <= 0) {
-      pig.tx = 7.5 + Math.random() * 14;
-      pig.ty = 8.8 + Math.random() * 5.2;
+      pig.tx = 11.5 + Math.random() * 8.5;
+      pig.ty = 9.2 + Math.random() * 1.4;
       pig.timer = 2.5 + Math.random() * 3.5;
     }
   }
@@ -363,7 +309,7 @@
         if (pt.x > VW + 10) pt.x = -8;
         if (pt.y > VH + 10) pt.y = -8;
         const f = Math.floor(t * 4 + pt.frame) % 6;
-        bctx.globalAlpha = pt.a * 0.8;
+        bctx.globalAlpha = pt.a * 0.72;
         bctx.drawImage(IMG.petal, f * 12, 0, 12, 7, Math.round(pt.x), Math.round(pt.y), 9, 5);
       });
       bctx.globalAlpha = 1;
@@ -414,11 +360,18 @@
     const t = now * 0.001;
     if (!snapshot) return;
 
+    const built = snapshot.state.unlocked_buildings || [];
     updatePig(dt);
-    drawGround(t);
+    drawGround(t, built);
+
+    // Combine base scenery + only unlocked buildings!
+    const allScenery = [...BASE_SCENERY];
+    built.forEach(id => {
+      if (UPGRADE_SCENERY[id]) allScenery.push(...UPGRADE_SCENERY[id]);
+    });
 
     const drawList = [];
-    SCENERY.forEach(sc => {
+    allScenery.forEach(sc => {
       const img = IMG[sc.img];
       if (!img || !img.complete || !img.naturalWidth) return;
       const sh = sc.sh || img.naturalHeight;
@@ -460,22 +413,32 @@
     drawList.forEach(item => item.draw());
     drawAtmosphere(t, dt, snapshot.state);
 
-    // Blit crisp pixel-art buffer to full viewport
     const rect = getScreenRect();
     ctx.fillStyle = '#0f172a';
     ctx.fillRect(0, 0, lastW, lastH);
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(buf, Math.round(rect.x), Math.round(rect.y), Math.round(rect.w), Math.round(rect.h));
 
-    // Crisp Retina zone labels (subtle wooden badges)
+    // Crisp dynamic zone signs
+    const signs = [
+      { label: 'Bosque 🪵', tx: 4.0, ty: 4.9 },
+      { label: 'Casa',      tx: 8.9, ty: 5.5 },
+      { label: 'Cantera 🪨',tx: 27.0, ty: 5.0 },
+      { label: 'Plaza',     tx: 16.0, ty: 8.6 },
+    ];
+    if (built.includes('farm')) signs.push({ label: 'Huerto', tx: 9.0, ty: 11.7 });
+    if (built.includes('market')) signs.push({ label: 'Mercado', tx: 16.0, ty: 11.3 });
+    if (built.includes('house2')) signs.push({ label: 'Casa 2', tx: 22.8, ty: 5.4 });
+    if (built.includes('workshop')) signs.push({ label: 'Taller', tx: 23.0, ty: 11.0 });
+
     ctx.font = '700 10.5px -apple-system, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    SIGNS.forEach(s => {
+    signs.forEach(s => {
       const sx = rect.x + s.tx * TILE * rect.scale;
       const sy = rect.y + s.ty * TILE * rect.scale;
       const sw = ctx.measureText(s.label).width + 12;
-      ctx.fillStyle = 'rgba(28, 19, 12, 0.72)';
+      ctx.fillStyle = 'rgba(28, 19, 12, 0.74)';
       ctx.strokeStyle = 'rgba(217, 169, 115, 0.45)';
       ctx.lineWidth = 1;
       ctx.beginPath();
@@ -486,7 +449,7 @@
       ctx.fillText(s.label, sx, sy + 0.5);
     });
 
-    // Crisp Retina villager names & Spanish speech bubbles
+    // Crisp names & speech bubbles
     projected.forEach(({ n, sm }) => {
       const sx = rect.x + sm.x * rect.scale;
       const sy = rect.y + sm.y * rect.scale;
@@ -569,17 +532,19 @@
     ph.textContent = data.state.phase.toUpperCase();
     ph.className = 'phase-badge ' + data.state.phase;
 
+    const res = data.state.resources || { wood: 0, stone: 0, food: 0 };
+    document.getElementById('resWood').textContent = res.wood;
+    document.getElementById('resStone').textContent = res.stone;
+    document.getElementById('resFood').textContent = res.food;
+
+    const nb = data.state.next_building;
+    document.getElementById('nextBuildPill').textContent = nb
+      ? `🏗️ ${nb.name} (${nb.wood}🪵 ${nb.stone}🪨)`
+      : '★ Aldea completa';
+
     const tens = Math.round(data.state.tension);
     document.getElementById('tensionPct').textContent = tens + '%';
     document.getElementById('tensionFill').style.width = tens + '%';
-
-    const prosp = Math.round(data.state.prosperity || 0);
-    const nextUp = data.state.next_upgrade;
-    const pGoal = nextUp ? nextUp.prosperity : 105;
-    document.getElementById('prospVal').textContent = nextUp ? `${prosp}/${pGoal}` : `${prosp} ★`;
-    document.getElementById('prospLabel').textContent = nextUp ? `Próximo: ${nextUp.name}` : 'Aldea completa';
-    document.getElementById('prospFill').style.width = Math.min(100, Math.round((prosp / pGoal) * 100)) + '%';
-
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
 
@@ -587,7 +552,7 @@
       <div class="npc-row" data-npc="${n.npc_id}">
         <div class="npc-row-top">
           <span class="npc-name"><i class="npc-dot" style="background:${n.color}"></i>${n.name} <small style="color:#94a3b8;font-weight:700">Niv.${n.level || 1}</small></span>
-          <span class="npc-cr">${n.credits} cr</span>
+          <span class="npc-cr">${n.credits} 🪙</span>
         </div>
         <div style="font-size:10.5px;color:#94a3b8;margin-bottom:5px">${n.task_label || n.role}</div>
         <div class="npc-mini-bars">
@@ -607,8 +572,7 @@
 
   document.getElementById('btnLight').onclick = () => {
     lightIdx = (lightIdx + 1) % lightModes.length;
-    const labels = { auto: '☀ Auto', day: '☀ Día', sunset: '🌇 Tarde', night: '🌙 Noche' };
-    document.getElementById('btnLight').textContent = labels[lightModes[lightIdx]];
+    document.getElementById('btnLight').textContent = lightModes[lightIdx] === 'night' ? '🌙' : (lightModes[lightIdx] === 'sunset' ? '🌇' : '☀');
   };
   document.getElementById('btnPause').onclick = async () => {
     if (!snapshot) return;

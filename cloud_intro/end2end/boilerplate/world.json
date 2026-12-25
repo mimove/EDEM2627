@@ -4,25 +4,37 @@
   "theme": "village",
   "grid": { "width": 12, "height": 10 },
   "palette": {
-    "sky_day": "#0f2027",
-    "sky_sunset": "#2c1b29",
+    "sky_day": "#122630",
+    "sky_sunset": "#2f1b2e",
     "sky_night": "#070b14",
-    "floor_a": "#243b3e",
-    "floor_b": "#1f3437",
+    "floor_a": "#2b4240",
+    "floor_b": "#253a38",
     "grid_line": "rgba(255,255,255,0.06)",
     "accent": "#2dd4bf"
   },
   "zones": [
-    { "id": "eat",     "name": "Comedor",   "x": 1, "y": 1, "w": 3, "h": 3, "color": "#2f5241", "prop": "table",   "icon": "🍎" },
-    { "id": "sleep",   "name": "Descanso",  "x": 8, "y": 1, "w": 3, "h": 3, "color": "#2a3b5c", "prop": "bed",     "icon": "💤" },
-    { "id": "trade",   "name": "Mercado",   "x": 1, "y": 6, "w": 3, "h": 3, "color": "#4f3e2d", "prop": "market",  "icon": "🛒" },
-    { "id": "workout", "name": "Gimnasio",  "x": 8, "y": 6, "w": 3, "h": 3, "color": "#3d2f4d", "prop": "gym",     "icon": "🏋️" },
-    { "id": "chat",    "name": "Plaza",     "x": 4, "y": 4, "w": 4, "h": 2, "color": "#2c4c52", "prop": "fountain","icon": "💬" }
+    { "id": "eat",     "name": "Comedor",   "x": 1, "y": 1, "w": 3, "h": 3, "color": "#3d523e", "prop": "table",    "icon": "🍎" },
+    { "id": "sleep",   "name": "Descanso",  "x": 8, "y": 1, "w": 3, "h": 3, "color": "#2f3d58", "prop": "bed",      "icon": "💤" },
+    { "id": "trade",   "name": "Mercado",   "x": 1, "y": 6, "w": 3, "h": 3, "color": "#594330", "prop": "market",   "icon": "🛒" },
+    { "id": "workout", "name": "Gimnasio",  "x": 8, "y": 6, "w": 3, "h": 3, "color": "#433452", "prop": "gym",      "icon": "🏋️" },
+    { "id": "chat",    "name": "Plaza",     "x": 4, "y": 4, "w": 4, "h": 2, "color": "#2f4f52", "prop": "fountain", "icon": "💬" }
   ],
   "npcs": [
-    { "id": "npc_1", "name": "Aria",  "role": "Exploradora", "color": "#38bdf8", "x": 5, "y": 4.5 },
-    { "id": "npc_2", "name": "Bruno", "role": "Comerciante", "color": "#fbbf24", "x": 2, "y": 7 },
-    { "id": "npc_3", "name": "Cora",  "role": "Atleta",      "color": "#a78bfa", "x": 9, "y": 7 },
-    { "id": "npc_4", "name": "Diego", "role": "Chef",        "color": "#fb7185", "x": 2, "y": 2 }
+    {
+      "id": "npc_1", "name": "Aria", "role": "Exploradora", "color": "#38bdf8", "x": 5.2, "y": 4.5,
+      "look": { "skin": "#f1c7a4", "hair": "#3b2314", "hair_style": "ponytail", "accessory": "scarf", "height": 1.0, "build": 0.92 }
+    },
+    {
+      "id": "npc_2", "name": "Bruno", "role": "Comerciante", "color": "#fbbf24", "x": 2.2, "y": 7.0,
+      "look": { "skin": "#d9a27b", "hair": "#1f1d1d", "hair_style": "cap", "accessory": "bag", "height": 1.06, "build": 1.12 }
+    },
+    {
+      "id": "npc_3", "name": "Cora", "role": "Atleta", "color": "#a78bfa", "x": 9.2, "y": 7.0,
+      "look": { "skin": "#9c6844", "hair": "#16110e", "hair_style": "bun", "accessory": "headband", "height": 1.02, "build": 0.98 }
+    },
+    {
+      "id": "npc_4", "name": "Diego", "role": "Chef", "color": "#fb7185", "x": 2.4, "y": 2.2,
+      "look": { "skin": "#f6d2b6", "hair": "#6b3f23", "hair_style": "chef", "accessory": "apron", "height": 0.98, "build": 1.08 }
+    }
   ]
 }

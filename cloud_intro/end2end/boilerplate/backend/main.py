@@ -117,6 +117,7 @@ class WorldStore:
                 "name": raw["name"],
                 "role": raw["role"],
                 "color": raw["color"],
+                "look": raw.get("look", {}),
                 "hunger": random.uniform(20, 45),
                 "energy": random.uniform(60, 90),
                 "mood": random.uniform(65, 90),

@@ -4,25 +4,37 @@
   "theme": "spaceship",
   "grid": { "width": 12, "height": 10 },
   "palette": {
-    "sky_day": "#091526",
-    "sky_sunset": "#1d1430",
-    "sky_night": "#040812",
-    "floor_a": "#1e293b",
-    "floor_b": "#172033",
-    "grid_line": "rgba(56,189,248,0.10)",
+    "sky_day": "#081426",
+    "sky_sunset": "#1c1230",
+    "sky_night": "#03060f",
+    "floor_a": "#212e42",
+    "floor_b": "#1a2536",
+    "grid_line": "rgba(56,189,248,0.11)",
     "accent": "#38bdf8"
   },
   "zones": [
-    { "id": "eat",     "name": "Cantina",       "x": 1, "y": 1, "w": 3, "h": 3, "color": "#1d3d4a", "prop": "table",    "icon": "🍱" },
-    { "id": "sleep",   "name": "Cápsulas",      "x": 8, "y": 1, "w": 3, "h": 3, "color": "#1f2e52", "prop": "pod",      "icon": "🛏️" },
-    { "id": "trade",   "name": "Bazar Galáctico","x": 1, "y": 6, "w": 3, "h": 3, "color": "#3d3326", "prop": "market",   "icon": "💱" },
-    { "id": "workout", "name": "Gravedad 2×",   "x": 8, "y": 6, "w": 3, "h": 3, "color": "#32264a", "prop": "gym",      "icon": "🏋️" },
-    { "id": "chat",    "name": "Puente / Core", "x": 4, "y": 4, "w": 4, "h": 2, "color": "#16354d", "prop": "reactor",  "icon": "⚡" }
+    { "id": "eat",     "name": "Cantina",         "x": 1, "y": 1, "w": 3, "h": 3, "color": "#1d3d4f", "prop": "table",   "icon": "🍱" },
+    { "id": "sleep",   "name": "Cápsulas",        "x": 8, "y": 1, "w": 3, "h": 3, "color": "#1f2e54", "prop": "pod",     "icon": "🛏️" },
+    { "id": "trade",   "name": "Bazar Galáctico", "x": 1, "y": 6, "w": 3, "h": 3, "color": "#3d3326", "prop": "market",  "icon": "💱" },
+    { "id": "workout", "name": "Gravedad 2×",     "x": 8, "y": 6, "w": 3, "h": 3, "color": "#33254d", "prop": "gym",     "icon": "🏋️" },
+    { "id": "chat",    "name": "Puente / Core",   "x": 4, "y": 4, "w": 4, "h": 2, "color": "#16354d", "prop": "reactor", "icon": "⚡" }
   ],
   "npcs": [
-    { "id": "npc_1", "name": "Nova",  "role": "Capitana",   "color": "#38bdf8", "x": 5.5, "y": 4.5 },
-    { "id": "npc_2", "name": "Kael",  "role": "Mercader",   "color": "#fbbf24", "x": 2.2, "y": 7.0 },
-    { "id": "npc_3", "name": "Lyra",  "role": "Ingeniera",  "color": "#c084fc", "x": 9.2, "y": 7.0 },
-    { "id": "npc_4", "name": "Orion", "role": "Cocinero",   "color": "#fb7185", "x": 2.4, "y": 2.2 }
+    {
+      "id": "npc_1", "name": "Nova", "role": "Capitana", "color": "#38bdf8", "x": 5.5, "y": 4.5,
+      "look": { "skin": "#f0c4a0", "hair": "#c2410c", "hair_style": "bob", "accessory": "visor", "height": 1.03, "build": 0.94 }
+    },
+    {
+      "id": "npc_2", "name": "Kael", "role": "Mercader", "color": "#f59e0b", "x": 2.2, "y": 7.0,
+      "look": { "skin": "#c98f65", "hair": "#1f2937", "hair_style": "short", "accessory": "goggles", "height": 1.08, "build": 1.14 }
+    },
+    {
+      "id": "npc_3", "name": "Lyra", "role": "Ingeniera", "color": "#c084fc", "x": 9.2, "y": 7.0,
+      "look": { "skin": "#8c5838", "hair": "#0f172a", "hair_style": "ponytail", "accessory": "headset", "height": 1.0, "build": 0.92 }
+    },
+    {
+      "id": "npc_4", "name": "Orion", "role": "Cocinero", "color": "#fb7185", "x": 2.4, "y": 2.2,
+      "look": { "skin": "#f5d0b5", "hair": "#cbd5e1", "hair_style": "beard", "accessory": "apron", "height": 0.98, "build": 1.1 }
+    }
   ]
 }

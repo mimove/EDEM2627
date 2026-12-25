@@ -10,7 +10,7 @@ services:
       - "5432:5432"
     volumes:
       - pgdata_aldea:/var/lib/postgresql/data
-      - ../../boilerplate/init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
+      - ./init.sql:/docker-entrypoint-initdb.d/01_init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-edem} -d ${POSTGRES_DB:-edem_aldea}"]
       interval: 5s
@@ -18,7 +18,7 @@ services:
       retries: 10
 
   app:
-    build: ../../boilerplate
+    build: .
     restart: unless-stopped
     depends_on:
       db:

@@ -19,7 +19,7 @@ La iteración creativa y las propuestas con IA son una fase posterior, abierta a
 
 El punto de partida del alumnado es el repositorio colaborativo [mimove/edem2627-aldea](https://github.com/mimove/edem2627-aldea): contiene la aldea completa, sus datos y el despliegue. Las prácticas no requieren entregas. Quien quiera compartir una mejora puede crear un fork y abrir una PR; el profesor revisa e integra las propuestas.
 
-La carpeta `boilerplate/` de este repositorio se conserva como copia técnica usada por `examples/aldea_valle/` para el ejemplo del profesor; no es una plantilla distinta que los alumnos deban completar.
+El ejemplo que usa el profesor está en [`examples/aldea_valle/`](./examples/aldea_valle/) y contiene todo lo necesario para funcionar. Los alumnos utilizan el repositorio colaborativo como punto de partida.
 
 ## Arranque de la aldea común
 
@@ -41,7 +41,7 @@ Edita `world.json` y reinicia el contenedor (`docker compose restart app`):
 
 ## Esquema PostgreSQL (contrato común de la clase)
 
-Definido en [`boilerplate/init.sql`](./boilerplate/init.sql):
+Definido en [`examples/aldea_valle/init.sql`](./examples/aldea_valle/init.sql):
 - `worlds` — catálogo de mundos (`world_id`, `name`, `theme`).
 - `world_state` — `day_count` y `external_signal` (`JSONB` con recursos, edificios construidos, clima y última señal externa).
 - `npcs` — estado vivo de cada aldeano (`hunger`, `energy`, `mood`, `credits`, `x`, `y`, `current_action`).

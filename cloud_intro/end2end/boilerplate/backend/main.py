@@ -537,15 +537,19 @@ class WorldStore:
         elif act == "eat":
             if self.resources["food"] > 0:
                 self.resources["food"] = max(0, self.resources["food"] - 2)
-                n["hunger"] = clamp(n["hunger"] - 42)
-                n["mood"] = clamp(n["mood"] + 6)
+                n["hunger"] = clamp(n["hunger"] - 62)
+                n["mood"] = clamp(n["mood"] + 8)
                 n["task_label"] = "Comiendo en casa"
+                n["speech"] = "¡Qué bien sienta!"
+                n["speech_ticks"] = 14
                 self._persist_event(n["npc_id"], "eat", "casa", value=-2, message=f"{n['name']} comió en casa")
         elif act == "sleep":
-            n["energy"] = clamp(n["energy"] + 45)
-            n["mood"] = clamp(n["mood"] + 5)
-            n["task_label"] = "Descansando"
-            self._persist_event(n["npc_id"], "sleep", "casa", value=1, message=f"{n['name']} descansó")
+            n["energy"] = clamp(n["energy"] + 62)
+            n["mood"] = clamp(n["mood"] + 6)
+            n["task_label"] = "Durmiendo en casa"
+            n["speech"] = "Zzz…"
+            n["speech_ticks"] = 14
+            self._persist_event(n["npc_id"], "sleep", "casa", value=1, message=f"{n['name']} durmió en casa")
         elif act == "trade":
             gain = random.randint(8, 18) + n["skills"].get("comercio", 1) * 2
             n["credits"] += gain
@@ -614,10 +618,17 @@ class WorldStore:
                             n["wait_ticks"] = max(8, int(28 / max(1.0, self.speed * 0.5)))
                 else:
                     n["moving"] = False
-                    if n["wait_ticks"] > 0:
+                    if n["pending_action"]:
+                        # Already at destination node! Execute immediately instead of getting stuck.
+                        self._finish_action(n)
+                        n["wait_ticks"] = max(5, int(22 / max(1.0, self.speed * 0.6)))
+                    elif n["wait_ticks"] > 0:
                         n["wait_ticks"] -= 1
                     else:
                         self._assign_next_task(n)
+                        if n["pending_action"] and not n["path"]:
+                            self._finish_action(n)
+                            n["wait_ticks"] = max(5, int(22 / max(1.0, self.speed * 0.6)))
 
             if self.tick_count % 22 == 0:
                 self._persist_state()

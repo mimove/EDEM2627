@@ -5,5 +5,5 @@ Ejercicios de los módulos de **Cloud Introduction** y **Storage** (GCP) del Má
 ## Estructura
 
 **[cloud_intro](./cloud_intro/)**
-- [local_cloud](./cloud_intro/local_cloud/): Uso de VirtualBox para simular localmente conceptos Cloud (IaaS, PaaS e IAM).
+- [local_cloud](./cloud_intro/local_cloud/): Uso de VirtualBox para simular localmente conceptos Cloud (IaaS y PaaS).
 - [end2end](./cloud_intro/end2end/): Ejercicio end2end para practicar en clase una arquitectura completa con distintos componentes.

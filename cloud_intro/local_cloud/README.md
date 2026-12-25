@@ -1,6 +1,6 @@
-# EDEM 2025-2026 Big Data and Cloud: Introduction
+# EDEM 2026-2027 Big Data and Cloud: Introduction
 
-For the first part of this module, we will simulate cloud computing concepts (IaaS, PaaS, SaaS) and security mechanisms entirely on local machines using **VirtualBox** and an **Ubuntu Server** virtual machine.
+For the first part of this module, we will simulate cloud computing concepts (IaaS and PaaS) entirely on local machines using **VirtualBox** and an **Ubuntu Server** virtual machine.
 
 ## Prerequisites
 
@@ -22,11 +22,6 @@ For the first part of this module, we will simulate cloud computing concepts (Ia
 ### 2. **Simulating PaaS (Platform as a Service):**
    - Use **Docker** to containerize a simple Flask application
    - Build and deploy containers locally to simulate application hosting.
-
-### 3. **Implementing Security and IAM (Identity and Access Management):**
-   - Configure local users and roles on the Ubuntu server.
-   - Create some data using a data_eng role with higher permissions
-   - Download data with a data_analyst role with lower permissions
 
 ## References
 - [VirtualBox Documentation](https://www.virtualbox.org/manual/)

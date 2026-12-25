@@ -1,0 +1,28 @@
+{
+  "world_id": "nave-aurora-01",
+  "name": "Nave Aurora · Sector 7",
+  "theme": "spaceship",
+  "grid": { "width": 12, "height": 10 },
+  "palette": {
+    "sky_day": "#091526",
+    "sky_sunset": "#1d1430",
+    "sky_night": "#040812",
+    "floor_a": "#1e293b",
+    "floor_b": "#172033",
+    "grid_line": "rgba(56,189,248,0.10)",
+    "accent": "#38bdf8"
+  },
+  "zones": [
+    { "id": "eat",     "name": "Cantina",       "x": 1, "y": 1, "w": 3, "h": 3, "color": "#1d3d4a", "prop": "table",    "icon": "🍱" },
+    { "id": "sleep",   "name": "Cápsulas",      "x": 8, "y": 1, "w": 3, "h": 3, "color": "#1f2e52", "prop": "pod",      "icon": "🛏️" },
+    { "id": "trade",   "name": "Bazar Galáctico","x": 1, "y": 6, "w": 3, "h": 3, "color": "#3d3326", "prop": "market",   "icon": "💱" },
+    { "id": "workout", "name": "Gravedad 2×",   "x": 8, "y": 6, "w": 3, "h": 3, "color": "#32264a", "prop": "gym",      "icon": "🏋️" },
+    { "id": "chat",    "name": "Puente / Core", "x": 4, "y": 4, "w": 4, "h": 2, "color": "#16354d", "prop": "reactor",  "icon": "⚡" }
+  ],
+  "npcs": [
+    { "id": "npc_1", "name": "Nova",  "role": "Capitana",   "color": "#38bdf8", "x": 5.5, "y": 4.5 },
+    { "id": "npc_2", "name": "Kael",  "role": "Mercader",   "color": "#fbbf24", "x": 2.2, "y": 7.0 },
+    { "id": "npc_3", "name": "Lyra",  "role": "Ingeniera",  "color": "#c084fc", "x": 9.2, "y": 7.0 },
+    { "id": "npc_4", "name": "Orion", "role": "Cocinero",   "color": "#fb7185", "x": 2.4, "y": 2.2 }
+  ]
+}

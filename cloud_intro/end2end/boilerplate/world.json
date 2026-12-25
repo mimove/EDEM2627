@@ -1,0 +1,28 @@
+{
+  "world_id": "mi-mundo-01",
+  "name": "Aldea Base",
+  "theme": "village",
+  "grid": { "width": 12, "height": 10 },
+  "palette": {
+    "sky_day": "#0f2027",
+    "sky_sunset": "#2c1b29",
+    "sky_night": "#070b14",
+    "floor_a": "#243b3e",
+    "floor_b": "#1f3437",
+    "grid_line": "rgba(255,255,255,0.06)",
+    "accent": "#2dd4bf"
+  },
+  "zones": [
+    { "id": "eat",     "name": "Comedor",   "x": 1, "y": 1, "w": 3, "h": 3, "color": "#2f5241", "prop": "table",   "icon": "🍎" },
+    { "id": "sleep",   "name": "Descanso",  "x": 8, "y": 1, "w": 3, "h": 3, "color": "#2a3b5c", "prop": "bed",     "icon": "💤" },
+    { "id": "trade",   "name": "Mercado",   "x": 1, "y": 6, "w": 3, "h": 3, "color": "#4f3e2d", "prop": "market",  "icon": "🛒" },
+    { "id": "workout", "name": "Gimnasio",  "x": 8, "y": 6, "w": 3, "h": 3, "color": "#3d2f4d", "prop": "gym",     "icon": "🏋️" },
+    { "id": "chat",    "name": "Plaza",     "x": 4, "y": 4, "w": 4, "h": 2, "color": "#2c4c52", "prop": "fountain","icon": "💬" }
+  ],
+  "npcs": [
+    { "id": "npc_1", "name": "Aria",  "role": "Exploradora", "color": "#38bdf8", "x": 5, "y": 4.5 },
+    { "id": "npc_2", "name": "Bruno", "role": "Comerciante", "color": "#fbbf24", "x": 2, "y": 7 },
+    { "id": "npc_3", "name": "Cora",  "role": "Atleta",      "color": "#a78bfa", "x": 9, "y": 7 },
+    { "id": "npc_4", "name": "Diego", "role": "Chef",        "color": "#fb7185", "x": 2, "y": 2 }
+  ]
+}

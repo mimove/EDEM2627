@@ -255,6 +255,45 @@
       const py = 8.6 * TILE + ((i * 17) % 24);
       bctx.fillRect(px, py, 2, 2);
     }
+
+    // Autonomous unlocked village upgrades (persisted in Postgres!)
+    const ups = (snapshot && snapshot.state && snapshot.state.unlocked_upgrades) || [];
+    if (ups.includes('well')) {
+      // Stone well on west side of plaza
+      bctx.fillStyle = '#64748b';
+      bctx.beginPath(); bctx.roundRect(11.0 * TILE, 8.6 * TILE, 18, 16, 5); bctx.fill();
+      bctx.fillStyle = '#38bdf8';
+      bctx.fillRect(11.0 * TILE + 4, 8.6 * TILE + 4, 10, 7);
+      bctx.fillStyle = '#78350f';
+      bctx.fillRect(11.0 * TILE + 1, 8.6 * TILE - 7, 16, 4);
+    }
+    if (ups.includes('bakery')) {
+      // Warm stone bakery oven beside tavern
+      bctx.fillStyle = '#7c2d12';
+      bctx.beginPath(); bctx.roundRect(9.5 * TILE, 6.1 * TILE, 20, 16, 5); bctx.fill();
+      bctx.fillStyle = '#fb923c';
+      bctx.fillRect(9.5 * TILE + 6, 6.1 * TILE + 8, 8, 6);
+      bctx.fillStyle = '#d6d3d1';
+      bctx.fillRect(9.5 * TILE + 13, 6.1 * TILE - 6, 4, 8);
+    }
+    if (ups.includes('library')) {
+      // Cozy outdoor reading pavilion near library
+      bctx.fillStyle = '#8b5e34';
+      bctx.fillRect(13.8 * TILE, 5.2 * TILE, 28, 10);
+      bctx.fillStyle = '#fef3c7';
+      bctx.fillRect(14.1 * TILE, 5.4 * TILE, 6, 5);
+      bctx.fillRect(14.9 * TILE, 5.4 * TILE, 6, 5);
+    }
+    if (ups.includes('festival')) {
+      // Glowing garland lanterns across the central plaza
+      const colors = ['#facc15', '#fb7185', '#38bdf8', '#4ade80'];
+      for (let i = 0; i < 6; i++) {
+        const lx = (12.8 + i * 1.2) * TILE;
+        const ly = 7.4 * TILE + Math.round(Math.sin(t * 2 + i) * 1);
+        bctx.fillStyle = colors[i % colors.length];
+        bctx.fillRect(Math.round(lx), Math.round(ly), 4, 5);
+      }
+    }
   }
 
   function updatePig(dt) {
@@ -533,13 +572,21 @@
     const tens = Math.round(data.state.tension);
     document.getElementById('tensionPct').textContent = tens + '%';
     document.getElementById('tensionFill').style.width = tens + '%';
+
+    const prosp = Math.round(data.state.prosperity || 0);
+    const nextUp = data.state.next_upgrade;
+    const pGoal = nextUp ? nextUp.prosperity : 105;
+    document.getElementById('prospVal').textContent = nextUp ? `${prosp}/${pGoal}` : `${prosp} ★`;
+    document.getElementById('prospLabel').textContent = nextUp ? `Próximo: ${nextUp.name}` : 'Aldea completa';
+    document.getElementById('prospFill').style.width = Math.min(100, Math.round((prosp / pGoal) * 100)) + '%';
+
     document.getElementById('btnPause').textContent = data.state.paused ? '▶' : '⏸';
     document.getElementById('btnSpeed').textContent = data.state.speed + '×';
 
     document.getElementById('npcList').innerHTML = data.npcs.map(n => `
       <div class="npc-row" data-npc="${n.npc_id}">
         <div class="npc-row-top">
-          <span class="npc-name"><i class="npc-dot" style="background:${n.color}"></i>${n.name}</span>
+          <span class="npc-name"><i class="npc-dot" style="background:${n.color}"></i>${n.name} <small style="color:#94a3b8;font-weight:700">Niv.${n.level || 1}</small></span>
           <span class="npc-cr">${n.credits} cr</span>
         </div>
         <div style="font-size:10.5px;color:#94a3b8;margin-bottom:5px">${n.task_label || n.role}</div>

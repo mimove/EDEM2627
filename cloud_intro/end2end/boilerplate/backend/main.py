@@ -50,8 +50,27 @@ ACTION_EMOJI = {
     "attack": "⚔️",
     "disturb": "😠",
     "stimulus": "📡",
+    "level_up": "⭐",
+    "build": "🏗️",
     "idle": "✨",
 }
+
+SKILL_FOR_ACTION = {
+    "eat": "cocina",
+    "coffee": "cocina",
+    "garden": "agricultura",
+    "repair": "carpinteria",
+    "trade": "comercio",
+    "read": "lectura",
+    "workout": "resistencia",
+}
+
+VILLAGE_UPGRADES = [
+    {"id": "well",     "name": "Pozo de piedra",       "prosperity": 18},
+    {"id": "bakery",   "name": "Horno de panadería",   "prosperity": 42},
+    {"id": "library",  "name": "Sala de lectura",      "prosperity": 72},
+    {"id": "festival", "name": "Faroles de la plaza",  "prosperity": 105},
+]
 
 SOCIAL_LINES = {
     "calm": [
@@ -140,6 +159,8 @@ class WorldStore:
         self.phase: str = "calm"
         self.tension: float = 4.0
         self.day_count: int = 1
+        self.prosperity: float = 0.0
+        self.unlocked_upgrades: list[str] = []
         self.external_signal: dict[str, Any] | None = None
         self.paused: bool = False
         self.speed: float = 1.0
@@ -182,6 +203,10 @@ class WorldStore:
                 "hit_flash": 0,
                 "inventory": random.sample(TRADE_ITEMS, 2),
                 "relations": {},
+                "skills": {"cocina": 1, "agricultura": 1, "carpinteria": 1, "comercio": 1, "lectura": 1, "resistencia": 1},
+                "skill_xp": {"cocina": 0, "agricultura": 0, "carpinteria": 0, "comercio": 0, "lectura": 0, "resistencia": 0},
+                "level": 1,
+                "total_xp": 0,
             }
 
     def connect_db(self) -> None:
@@ -238,6 +263,9 @@ class WorldStore:
             self.tension = float(ws["tension"])
             self.day_count = int(ws["day_count"])
             self.external_signal = ws["external_signal"]
+            if isinstance(self.external_signal, dict):
+                self.prosperity = float(self.external_signal.get("prosperity", self.prosperity))
+                self.unlocked_upgrades = list(self.external_signal.get("unlocked_upgrades", self.unlocked_upgrades))
 
         for npc in self.npcs.values():
             self.conn.execute(
@@ -346,6 +374,10 @@ class WorldStore:
         if self.conn is None:
             return
         try:
+            sig = dict(self.external_signal) if isinstance(self.external_signal, dict) else {}
+            sig["prosperity"] = round(self.prosperity, 1)
+            sig["unlocked_upgrades"] = self.unlocked_upgrades
+            self.external_signal = sig
             self.conn.execute(
                 """
                 UPDATE world_state
@@ -354,7 +386,7 @@ class WorldStore:
                 """,
                 (
                     self.phase, self.tension, self.day_count,
-                    Jsonb(self.external_signal) if (self.external_signal is not None and Jsonb is not None) else None,
+                    Jsonb(self.external_signal) if Jsonb is not None else None,
                     self.world_id,
                 ),
             )
@@ -410,10 +442,59 @@ class WorldStore:
         keys = list(weights.keys())
         return random.choices(keys, weights=[weights[k] for k in keys], k=1)[0]
 
+    def _gain_learning(self, n: dict[str, Any], action: str) -> None:
+        if self.phase == "ruins":
+            return
+        skill = SKILL_FOR_ACTION.get(action)
+        if not skill:
+            return
+        # Reading improves learning speed
+        mult = 1.0 + (n["skills"].get("lectura", 1) - 1) * 0.25
+        xp_add = round(random.uniform(12, 20) * mult)
+        n["skill_xp"][skill] = n["skill_xp"].get(skill, 0) + xp_add
+        n["total_xp"] = n.get("total_xp", 0) + xp_add
+
+        # Prosperity grows from productive work (faster when higher skill!)
+        if action in ("garden", "repair", "trade", "read"):
+            lvl = n["skills"].get(skill, 1)
+            self.prosperity += round(2.2 + lvl * 0.9, 1)
+            self._check_village_upgrades(n)
+
+        cur_lvl = n["skills"].get(skill, 1)
+        need = cur_lvl * 55
+        if n["skill_xp"][skill] >= need:
+            n["skill_xp"][skill] -= need
+            n["skills"][skill] = cur_lvl + 1
+            n["level"] = 1 + sum(v - 1 for v in n["skills"].values())
+            n["bubble"] = "⭐"
+            n["bubble_ticks"] = 22
+            n["speech"] = f"¡Mejoré en {skill} (Niv {cur_lvl + 1})!"
+            n["speech_ticks"] = 26
+            self._persist_event(
+                n["npc_id"], "level_up", skill,
+                value=cur_lvl + 1,
+                message=f"⭐ {n['name']} subió {skill} a nivel {cur_lvl + 1}",
+            )
+
+    def _check_village_upgrades(self, builder: dict[str, Any]) -> None:
+        for up in VILLAGE_UPGRADES:
+            if up["id"] not in self.unlocked_upgrades and self.prosperity >= up["prosperity"]:
+                self.unlocked_upgrades.append(up["id"])
+                builder["bubble"] = "🏗️"
+                builder["bubble_ticks"] = 26
+                builder["speech"] = f"¡Construimos {up['name']}!"
+                builder["speech_ticks"] = 30
+                self._persist_event(
+                    builder["npc_id"], "build", up["id"],
+                    value=round(self.prosperity, 1),
+                    message=f"🏗️ La aldea desbloqueó: {up['name']}",
+                )
+
     def _execute_action(self, n: dict[str, Any], action: str, target: dict[str, Any] | None = None) -> None:
         n["current_action"] = action
         n["bubble"] = ACTION_EMOJI.get(action, "✨")
         n["bubble_ticks"] = 18
+        self._gain_learning(n, action)
 
         if action == "eat":
             n["hunger"] = clamp(n["hunger"] - random.uniform(28, 42))
@@ -652,6 +733,9 @@ class WorldStore:
             "state": {
                 "phase": self.phase,
                 "tension": round(self.tension, 1),
+                "prosperity": round(self.prosperity, 1),
+                "unlocked_upgrades": self.unlocked_upgrades,
+                "next_upgrade": next((u for u in VILLAGE_UPGRADES if u["id"] not in self.unlocked_upgrades), None),
                 "day_count": self.day_count,
                 "paused": self.paused,
                 "speed": self.speed,

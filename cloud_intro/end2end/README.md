@@ -4,30 +4,34 @@ Simulación 2D estilo **Age of Empires × Stardew Valley** con arquitectura comp
 
 - **4 aldeanos autónomos** talan madera en el bosque, cruzan el puente del río para picar mineral en la cantera, cultivan el huerto, hornean y comen pan, duermen por la noche, comercian en el mercado y suben de nivel en 5 habilidades.
 - **Progresión visual en 7 hitos:** la aldea arranca con **1 sola casa junto al río** y va levantando con andamios reales el **Huerto**, **Pozo de piedra**, **Mercado**, **Posada Roja**, **Molino de Viento** (aspas giratorias), **Forja + Molino de Agua + Faroles nocturnos** y **Torre Cloud IoT**.
+- **Expansión:** mapa de 80 × 46 casillas con lagunas, bosques, dos nuevas aldeas y cuatro edificios adicionales con bonificaciones. Tras estos proyectos siguen las mejoras de las aldeas, el huerto, el mercado y la forja. Los aldeanos también trabajan en las nuevas aldeas. El terreno tiene límites fijos.
 - **Ciclo día/noche dinámico (`1× / 2× / 4× / 8×`):** iluminación nocturna real en ventanas, hoguera de la plaza, faroles y luciérnagas.
-- **Todo se persiste en PostgreSQL** bajo un contrato común de 4 tablas (`worlds`, `world_state`, `npcs`, `npc_events`), consultable desde el botón **`🗄️ SQL`** integrado en pantalla.
+- **El estado y los eventos se guardan en PostgreSQL** bajo un contrato común de 4 tablas (`worlds`, `world_state`, `npcs`, `npc_events`), consultable desde el botón **`🗄️ SQL`** integrado en pantalla.
 
-## Estructura
+## Prácticas del ejercicio E2E
 
-- [`boilerplate/`](./boilerplate/): plantilla base lista para clonar y personalizar tu propia aldea (`world.json`).
-- [`examples/aldea_valle/`](./examples/aldea_valle/): ejemplo del profesor (**Aldea del Valle · EDEM** con `Lucía`, `Mateo`, `Sofía` y `Carlos`).
-- **Repositorio colaborativo del reto por Pull Requests:** [`github.com/mimove/edem2627-aldea`](https://github.com/mimove/edem2627-aldea) (Fork → rama → PR validada con GitHub Actions para combinar las mejores ideas de la clase en un único Mundo Definitivo).
+1. **[Aldea local y PostgreSQL](docs/01-aldea-postgresql.md):** despliegue paso a paso y consultas manuales con `psql` o DBeaver.
+2. **[Aldeas conectadas mediante una VM](docs/02-aldeas-conectadas.md):** propuesta posterior, pendiente de implementación. La aldea actual todavía no permite viajar entre máquinas.
 
-## Arranque rápido
+La iteración creativa y las propuestas con IA son una fase posterior, abierta al alumnado.
+
+## Una aldea común para toda la clase
+
+El punto de partida del alumnado es el repositorio colaborativo [mimove/edem2627-aldea](https://github.com/mimove/edem2627-aldea): contiene la aldea completa, sus datos y el despliegue. Cada alumno crea un fork, la ejecuta, desarrolla su propuesta y abre una PR contra ese repositorio. El profesor revisa e integra las propuestas.
+
+La carpeta `boilerplate/` de este repositorio se conserva como copia técnica usada por `examples/aldea_valle/` para el ejemplo del profesor; no es una plantilla distinta que los alumnos deban completar.
+
+## Arranque de la aldea común
 
 ```bash
-# Opción 1: Tu aldea base (boilerplate)
-cd boilerplate
-docker compose up --build
-
-# Opción 2: Ejemplo Aldea del Valle
-cd examples/aldea_valle
-docker compose up --build
+git clone https://github.com/TU_USUARIO/edem2627-aldea.git
+cd edem2627-aldea
+docker compose up --build -d
 ```
 
-Abrir en el navegador: `http://localhost:8000`
+Sustituye `TU_USUARIO` por tu usuario de GitHub después de crear el fork. Abre `http://localhost:8000` y sigue la [práctica paso a paso](docs/01-aldea-postgresql.md). El repositorio colaborativo usa por defecto la base `edem_world`; el ejemplo local del profesor usa `edem_aldea`.
 
-## Personaliza tu aldea (`world.json`)
+## Configuración de la aldea (`world.json`)
 
 Edita `world.json` y reinicia el contenedor (`docker compose restart app`):
 - `world_id` y `name`: identificador único en base de datos y nombre en el HUD.

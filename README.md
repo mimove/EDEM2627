@@ -2,6 +2,10 @@
 
 Ejercicios de los módulos de **Cloud Introduction** y **Storage** (GCP) del Máster en Big Data & Cloud de EDEM (8ª edición, 2026-2027).
 
+## Google Cloud
+
+- [GCP: Compute Engine, Docker y aldeas conectadas](./gcp_setup/README.md). Incluye guías de Compute Engine, Docker y conexión privada de aldeas para esta edición.
+
 ## Estructura
 
 **[cloud_intro](./cloud_intro/)**

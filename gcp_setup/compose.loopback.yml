@@ -1,0 +1,6 @@
+# Combinar con el docker-compose.yml de edem2627-aldea; requiere Compose >= 2.24.4.
+# Sustituye el puerto público de la aplicación por una escucha solo local.
+services:
+  app:
+    ports: !override
+      - "127.0.0.1:8000:8000"

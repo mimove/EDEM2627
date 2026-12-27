@@ -2,7 +2,7 @@
 
 ## Objetivo y requisitos
 
-Crear una VM Linux en Compute Engine, conectarse, instalar Docker y ejecutar la misma imagen utilizada en el [ejercicio de EC2 de EDEM2526](https://github.com/mimove/EDEM2526/blob/main/aws_setup/README.md): `pengbai/docker-supermario`. Compararemos la regla de entrada de la VPC con un security group de EC2. La imagen es de terceros: revisa su procedencia y disponibilidad antes de usarla; no forma parte del repositorio de EDEM.
+Crear una VM Linux en Compute Engine, conectarse, instalar Docker y ejecutar la imagen `pengbai/docker-supermario`. Compararemos la regla de entrada de la VPC con un security group de EC2. La imagen es de terceros: revisa su procedencia y disponibilidad antes de usarla; no forma parte del repositorio de EDEM.
 
 Necesitas un proyecto de Google Cloud con facturación habilitada, permisos para Compute Engine y reglas de firewall, y la API de Compute Engine activada. Consulta primero el presupuesto y los límites del curso. Las VM, discos, direcciones IP y tráfico pueden generar costes; no presupongas que Madrid ni el tamaño elegido son gratuitos. Una alerta de presupuesto informa, pero no detiene los recursos automáticamente. Al terminar, revisa qué recursos siguen cobrando. [Crear una VM en Compute Engine](https://docs.cloud.google.com/compute/docs/create-linux-vm-instance).
 
@@ -10,7 +10,7 @@ Necesitas un proyecto de Google Cloud con facturación habilitada, permisos para
 
 1. En [Google Cloud Console](https://console.cloud.google.com/), selecciona el proyecto correcto y activa **Compute Engine API** si hace falta.
 2. En **Compute Engine → Instancias de VM → Crear instancia**, ponle un nombre, por ejemplo `edem-gcp`.
-3. Selecciona la región y zona indicadas en clase. La guía antigua utilizaba `europe-southwest1` (Madrid), pero confirma disponibilidad y costes en tu proyecto.
+3. Selecciona la región y zona indicadas en clase. Por ejemplo, puedes usar `europe-southwest1` (Madrid); confirma disponibilidad y costes en tu proyecto.
 4. Elige una máquina **E2 x86-64**; `e2-medium` puede ser un punto de partida para Docker y PostgreSQL. Ajusta CPU, memoria y disco a las necesidades y cuotas del proyecto. La imagen de Super Mario referenciada publica `linux/amd64`; no presupongas que funciona en ARM sin emulación.
 5. En disco de arranque elige **Ubuntu 24.04 LTS** y un tamaño suficiente para el sistema y las imágenes. Conserva los demás ajustes definidos por el profesor.
 6. En red, identifica la VPC y subred. Para la prueba pública opcional de Mario, añade la etiqueta de red `mario-demo`; no marques **Permitir tráfico HTTP/HTTPS** indiscriminadamente, pues esas opciones crean reglas para 80/443, no para el puerto 8600.

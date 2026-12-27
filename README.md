@@ -4,7 +4,10 @@ Ejercicios de los módulos de **Cloud Introduction** y **Storage** (GCP) del Má
 
 ## Google Cloud
 
-- [GCP: Compute Engine, Docker y aldeas conectadas](./gcp_setup/README.md). Incluye guías de Compute Engine, Docker y conexión privada de aldeas para esta edición.
+Las [prácticas de Google Cloud](./gcp_setup/README.md) incluyen:
+
+1. [Compute Engine, Docker y Super Mario](./gcp_setup/01-compute-engine-docker.md): instala y configura Google Cloud CLI, crea una máquina virtual, instala Docker y ejecuta el videojuego. También aprenderás a comprobar las reglas de firewall de la VPC.
+2. [Aldea en Google Cloud](./gcp_setup/02-aldea-gcp-red-privada.md): despliega otra aldea y estudia cómo conectarla con la del ordenador; también puedes añadir una aldea en VirtualBox.
 
 ## Estructura
 

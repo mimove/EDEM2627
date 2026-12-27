@@ -1,66 +1,66 @@
-# Run and modify a simple PaaS
+# Ejecutar y modificar un PaaS sencillo
 
-For learning the concept of PaaS, two excercises are given. In both cases, you need to use the VM that we have created in the IaaS part, but we will interact differently with it now.
+Para aprender el concepto de PaaS, trabajaremos con dos roles. En ambos casos se utiliza la máquina virtual creada en la parte de IaaS, pero se interactúa con ella de forma diferente.
 
-In this case, a pre-made service will be created for you, so you only need to modify a few things and the infrastructure will do the rest for you. In this way, you only have to focus on the code, and not the installation and maintainance of libraries and packages (as in a real PaaS product)
+En este caso, dispones de un servicio preparado y solo necesitas modificar algunos elementos. Así puedes centrarte en el código en lugar de la instalación y el mantenimiento de bibliotecas y paquetes, como en un producto PaaS real.
 
-## Excercise
+## Ejercicio
 
-In this excercise, one student sets up a PostgreSQL server with a Flask API to manage database and user creation (as if it was a PaaS provided by a Cloud Provider). The other student interacts with this API to manage databases and connect to them programmatically.
+En este ejercicio, un alumno configura un servidor PostgreSQL con una API Flask para gestionar la creación de bases de datos y usuarios, como si fuera un PaaS de un proveedor cloud. El otro alumno utiliza la API para gestionar bases de datos y conectarse a ellas mediante código.
 
-The code is provided in two different folders
+El código se encuentra en dos carpetas:
 
-- **Student 1** has to open the code inside [excercise_sql_owner](./excercise_sql_owner/)
-  - Inside this folder there are two services he has to deploy:
-    - A Dockerfile with a postgres image
-    - An app.py file with a Flask API for interacting with the Postgres deployed in the container
-    - Also the code has to be copied to the VM created at the begginning of the session, this can be done with the scp command:
+- **Alumno 1**: abre el código de [excercise_sql_owner](./excercise_sql_owner/)
+  - En esta carpeta hay dos componentes que debe desplegar:
+    - Un Dockerfile con una imagen de PostgreSQL
+    - Un archivo `app.py` con una API Flask para interactuar con PostgreSQL en el contenedor
+    - Copia también el código a la máquina virtual creada al principio de la sesión con el comando `scp`:
       ```sh
       scp -r excercise_sql_owner <edem-user>@<edem-user>-vm:~/
       ```
-     - Then log-in into the vm
+     - Después, conéctate a la máquina virtual:
         ```sh
         ssh <edem-user>@<edem-vm>
         cd excercise_sql_owner
         ```
 
-- **Student 2** has to open the code inside [excercise_sql_user](./excercise_sql_user/)
-  - Inside this folder there are two scripts that will be used
-    - `db_and_user_creation.py` which is used to interact with the API to create a database and a user with a password
-    - `sql_interaction.py` with the basic code to create a table, insert a row and make a simple query to the table
+- **Alumno 2**: abre el código de [excercise_sql_user](./excercise_sql_user/)
+  - En esta carpeta se utilizan dos scripts:
+    - `db_and_user_creation.py` para interactuar con la API y crear una base de datos y un usuario con contraseña
+    - `sql_interaction.py` con el código básico para crear una tabla, insertar una fila y hacer una consulta sencilla
 
 
 ### excercise_sql_owner
 
-To deploy both the postgres container, and the API, these steps have to be followed
+Para desplegar el contenedor de PostgreSQL y la API, sigue estos pasos:
 
-1. Create a python venv to install the require libraries locally for this excercise without affecting your global python
+1. Crea un entorno virtual de Python para instalar las bibliotecas necesarias sin afectar a la instalación global
     ```sh
     python3 -m venv .venv
     source .venv/bin/activate
     ```
 
-2. Install the requirements.txt in the newly created .venv
+2. Instala las dependencias de `requirements.txt` en el entorno recién creado
    ```sh
    pip install -r requirements.txt
    ```
 
-3. Build the docker image with that contains the Postgres server
+3. Construye la imagen Docker que contiene el servidor PostgreSQL
    ```sh
    docker build -t postgres-server .
    ```
 
-4. Deploy the container with the postgres image
+4. Despliega el contenedor con la imagen de PostgreSQL
    ```sh
    docker run -d --name postgres-server-container -p 5432:5432 postgres-server
    ```
 
-5. Once the container is running, the Flask API can be deployed
+5. Una vez iniciado el contenedor, ejecuta la API Flask
    ```sh
    python app.py
    ````
 
-6. If everything has gone as expected, you should see something similar to the following logs:
+6. Si todo ha funcionado, deberías ver mensajes similares a estos:
    ```sh
     * Serving Flask app 'app'
     * Debug mode: off
@@ -73,34 +73,34 @@ To deploy both the postgres container, and the API, these steps have to be follo
 
 ### excercise_sql_user
 
-To interact with the database server that your classmate has created you should follow the next steps:
+Para interactuar con el servidor de bases de datos creado por tu compañero, sigue estos pasos:
 
-1. First you need to modify the db_and_user_creation.py script to choose your username, password and db_name
+1. Modifica el script `db_and_user_creation.py` para elegir tu nombre de usuario, contraseña y `db_name`
 
-2. After you have modified the file, you can run the script using:
+2. Después de modificar el archivo, ejecuta el script con:
    ```sh
    DB_IP_ADDRESS=<ip-address-vm-student-1> python db_and_user_creation.py
    ```
 
-3. If everything goes as expected, you should see the following logs
+3. Si todo funciona, deberías ver estos mensajes:
    ```sh
     Create Database Response: {'message': "Database '<edem-username>_db}' created successfully."}
     Create User Response: {'message': "User '<edem-username>' created successfully with privileges on database '<edem-username>_db'"}
    ```
 
-4. Now your classmate should also have seen two logs appearing in their screen similar to these ones
+4. Tu compañero también debería ver en su pantalla dos mensajes similares a estos:
    ```ssh
    192.168.1.112 - - [<TIMESTAMP>] "POST /create_database HTTP/1.1" 201 -
    192.168.1.112 - - [<TIMESTAMP>] "POST /create_user HTTP/1.1" 201 -
     ```
-    These means that both the `create_database` and `create_user` endpoints have been sucessully called (201 response) using a POST method
+    Esto indica que se ha llamado correctamente a los endpoints `create_database` y `create_user` mediante POST (respuesta 201).
 
-5. Now that we have a database and a user, we can use them to create a table and insert a few values on it. To do so, you have to modify the sql_interaction.py script accordingly to what you've done with the previous script. Once you have all set-up, you can run
+5. Ahora puedes usar la base de datos y el usuario para crear una tabla e insertar valores. Modifica `sql_interaction.py` con los datos del script anterior y ejecútalo:
    ```sh
    python sql_interaction.py
    ```
 
-6. If everything goes as expected, you should see the following logs
+6. Si todo funciona, deberías ver estos mensajes:
    ```sh
    Connected to the database!
    Table 'cloud_providers' created successfully.

@@ -6,6 +6,66 @@ Crear una VM Linux en Compute Engine, conectarse, instalar Docker y ejecutar la 
 
 Necesitas un proyecto de Google Cloud con facturación habilitada, permisos para Compute Engine y reglas de firewall, y la API de Compute Engine activada. Consulta primero el presupuesto y los límites del curso. Las VM, discos, direcciones IP y tráfico pueden generar costes; no presupongas que Madrid ni el tamaño elegido son gratuitos. Una alerta de presupuesto informa, pero no detiene los recursos automáticamente. Al terminar, revisa qué recursos siguen cobrando. [Crear una VM en Compute Engine](https://docs.cloud.google.com/compute/docs/create-linux-vm-instance).
 
+## Instalar y configurar Google Cloud CLI
+
+Instala la CLI **en tu ordenador**, desde donde gestionarás Google Cloud y podrás conectarte a la VM. Cloud Shell ya incluye `gcloud`, pero para esta práctica lo instalaremos localmente. Si ya lo tienes, comprueba la versión con `gcloud version` y pasa a la configuración inicial.
+
+### macOS
+
+Si tienes [Homebrew](https://brew.sh/), abre Terminal y ejecuta:
+
+```bash
+brew update
+brew install --cask gcloud-cli
+```
+
+Si no usas Homebrew, sigue la instalación para macOS de la [guía oficial](https://docs.cloud.google.com/sdk/docs/install-sdk): descarga el paquete para tu procesador (Apple silicon o Intel), descomprímelo y ejecuta `./google-cloud-sdk/install.sh`. Acepta añadir la CLI al `PATH` y abre una terminal nueva. Puedes consultar tu arquitectura con `uname -m` (`arm64` para Apple silicon y `x86_64` para Intel).
+
+### Windows
+
+1. Descarga el instalador desde la sección **Windows** de la [guía oficial de instalación](https://docs.cloud.google.com/sdk/docs/install-sdk).
+2. Ejecuta el instalador de Google y sigue sus pasos. Puedes mantener la opción de instalar Python incluida.
+3. Abre PowerShell o la terminal de Google Cloud CLI cuando termine la instalación.
+
+### Linux (Ubuntu o Debian)
+
+En una instalación nueva, añade el repositorio oficial e instala la CLI en la terminal de tu ordenador:
+
+```bash
+sudo apt-get update
+sudo apt-get install -y ca-certificates gnupg curl
+curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | sudo gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg
+echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" | sudo tee /etc/apt/sources.list.d/google-cloud-sdk.list
+sudo apt-get update
+sudo apt-get install -y google-cloud-cli
+```
+
+Si ya tenías configurado el repositorio o la clave, revisa la [guía oficial para Linux](https://docs.cloud.google.com/sdk/docs/install-sdk) antes de repetir estos pasos. Para otras distribuciones, usa sus instrucciones en esa misma guía.
+
+### Iniciar sesión y elegir proyecto
+
+En una terminal nueva, comprueba la instalación e inicia el asistente:
+
+```bash
+gcloud version
+gcloud init
+```
+
+El asistente abre el navegador para que inicies sesión con la cuenta del curso. Selecciona el proyecto indicado por el profesor y, si te lo solicita, la región o zona que corresponda. Para revisar la cuenta y el proyecto seleccionados:
+
+```bash
+gcloud auth list
+gcloud config list
+```
+
+Si necesitas cambiar de proyecto, sustituye el marcador por el **ID del proyecto**, no por su nombre visible:
+
+```bash
+gcloud config set project ID_DEL_PROYECTO
+```
+
+Si `gcloud` no se reconoce, cierra y abre la terminal; en macOS o Linux comprueba que el instalador añadió la CLI al `PATH`. Consulta la [guía de inicialización](https://docs.cloud.google.com/sdk/docs/initialize) si necesitas configurar el acceso desde un equipo sin navegador.
+
 ## Crear la VM desde la consola
 
 1. En [Google Cloud Console](https://console.cloud.google.com/), selecciona el proyecto correcto y activa **Compute Engine API** si hace falta.
@@ -17,6 +77,14 @@ Necesitas un proyecto de Google Cloud con facturación habilitada, permisos para
 7. Concede únicamente los permisos de servicio necesarios para la práctica. No descargues claves de cuenta de servicio. Crea la instancia y espera a que esté activa.
 
 Anota nombre, zona, VPC, IP interna e IP externa si existe. La IP externa puede cambiar. SSH desde la consola o mediante `gcloud compute ssh` requiere que IAM, la política del proyecto y las reglas de red permitan el método elegido; sigue la [guía oficial de conexión](https://cloud.google.com/compute/docs/connect/standard-ssh). Si la VM no tiene IP externa, utiliza el método privado/IAP autorizado por el curso.
+
+Para conectarte desde la terminal de tu ordenador con la CLI, sustituye los marcadores por el nombre y la zona de tu VM:
+
+```bash
+gcloud compute ssh NOMBRE_DE_LA_VM --zone ZONA_DE_LA_VM
+```
+
+La primera conexión puede pedirte crear una clave SSH y configurar el acceso, según la política del proyecto. Si usas IAP, sigue el método autorizado para la clase.
 
 ## Instalar Docker Engine y Compose
 

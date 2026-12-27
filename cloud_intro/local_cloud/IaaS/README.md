@@ -44,7 +44,7 @@
    - Su nombre: `<edem-username>`
    - Nombre de tu servidor: `<edem-username>-vm`
    - Elija su nombre de usuario: `<edem-username>`
-   - Elija su contraseña: `edem2526`
+   - Elija su contraseña: una contraseña personal que puedas recordar
     ![Captura de la configuración](.images/ubuntu-7.png)
 
 6. Omite la activación de `Ubuntu Pro`

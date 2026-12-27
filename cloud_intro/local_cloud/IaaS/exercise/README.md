@@ -1,76 +1,76 @@
-# Create a simple web with nginx
+# Crear una página web sencilla con Nginx
 
-## Steps to follow
+## Pasos a seguir
 
-The next steps will allow you to create a simple website in your local machine that you can access from your host machine
+Estos pasos permiten crear una página web en la máquina virtual y acceder a ella desde el equipo anfitrión.
 
 
-1. Install nginx with the following command `sudo apt install nginx -y`
-2. Once installed, start the nginx service and allow it to be started on startup 
+1. Instala Nginx con el siguiente comando `sudo apt install nginx -y`
+2. Una vez instalado, inicia el servicio Nginx y activa su inicio automático
     ```sh
     sudo systemctl start nginx
     sudo systemctl enable nginx
     ```
-3. Check the status by running `sudo systemctl status nginx`
+3. Comprueba su estado con `sudo systemctl status nginx`
 
 
-Now that the server is created, we will create a simple website
+Ahora que el servidor está preparado, crearemos una página web sencilla.
 
-1. Go to the folder html by running `cd /var/www/html`
-2. Run `sudo vim index.html`
-3. Copy the following code inside (you can modify the text a little bit if you want)
+1. Accede a la carpeta HTML con `cd /var/www/html`
+2. Ejecuta `sudo vim index.html`
+3. Copia el siguiente código dentro del archivo (puedes modificar el texto si quieres)
    ```html
     <!DOCTYPE html>
     <html>
     <head>
-        <title>Welcome to Nginx!</title>
+        <title>¡Bienvenido a Nginx!</title>
     </head>
     <body>
-        <h1>Hello, World!</h1>
-        <p>This is a basic webpage served by Nginx on your VM</p>
+        <h1>¡Hola, mundo!</h1>
+        <p>Esta es una página web básica servida por Nginx en tu máquina virtual</p>
     </body>
     </html>
     ````
-4. Save by typing `:wq!`
-5. Now with the ip address of your machine, you can open a browser and paste the ip address there, you should see a page like the following
-![alt text](.images/image.png)
+4. Guarda los cambios escribiendo `:wq!`
+5. Abre un navegador e introduce la dirección IP de la máquina virtual. Deberías ver una página como esta:
+![Página web básica en Nginx](.images/image.png)
 
 
 
-## Additional Excercise
+## Ejercicio adicional
 
-If you want to have a fancier webiste, we can play by adding a css style template and a button using javascript. 
+Para mejorar la página, podemos añadir estilos CSS y un botón con JavaScript.
 
-To do so follow the next steps:
+Sigue estos pasos:
 
-1. Replace the content of the index.html file with the following
+1. Sustituye el contenido de `index.html` por lo siguiente
    ```html
     <!DOCTYPE html>
-    <html lang="en">
+    <html lang="es">
     <head>
         <meta charset="UTF-8">
         <meta name="viewport" content="width=device-width, initial-scale=1.0">
-        <title>Welcome to My Web Server</title>
+        <title>Bienvenido a mi servidor web</title>
         <link rel="stylesheet" href="css/style.css">
     </head>
     <body>
         <header>
-            <h1>Welcome to My Virtual Machine Web Server</h1>
+            <h1>Bienvenido al servidor web de mi máquina virtual</h1>
         </header>
         <section>
-            <h2>About This Server</h2>
-            <p>This web page is served using Apache/Nginx on an Ubuntu Server Virtual Machine.</p>
-            <p>It demonstrates basic web server configuration and hosting capabilities.</p>
+            <h2>Acerca de este servidor</h2>
+            <p>Esta página se sirve con Apache/Nginx desde una máquina virtual Ubuntu Server.</p>
+            <p>Muestra la configuración básica de un servidor web y el alojamiento de páginas.</p>
         </section>
         <footer>
-            <p>&copy; 2025 My Web Server</p>
+            <p>&copy; 2025 Mi servidor web</p>
         </footer>
     </body>
     </html>
     ```
 
-2. Create a folder called `css` by running `sudo mkdir /var/www/html/css`
-3. Copy the following content inside the newly created `/var/www/html/css` in a file called `style.css`
+2. Crea una carpeta llamada `css` ejecutando `sudo mkdir /var/www/html/css`
+3. Copia el siguiente contenido en un archivo llamado `style.css` dentro de `/var/www/html/css`
    ```css
     body {
         font-family: Arial, sans-serif;
@@ -100,28 +100,28 @@ To do so follow the next steps:
         margin-top: 2rem;
     }
     ```
-    This will change the style of each of the 3 sections of our website
+    Esto cambiará el estilo de las tres secciones de la página web.
 
-4. Create a folder called `js` by running `sudo mkdir /var/www/html/js`
-5. Copy the following content inside the newly created folder in file called `script.js`
+4. Crea una carpeta llamada `js` ejecutando `sudo mkdir /var/www/html/js`
+5. Copia el siguiente contenido en un archivo llamado `script.js` dentro de la carpeta recién creada
    ```js
     document.addEventListener("DOMContentLoaded", () => {
         const button = document.createElement("button");
-        button.textContent = "Click Me!";
+        button.textContent = "¡Púlsame!";
         button.style.padding = "10px 20px";
         button.style.fontSize = "16px";
         button.addEventListener("click", () => {
-            alert("Hello, World!");
+            alert("¡Hola, mundo!");
         });
         document.body.appendChild(button);
     });
     ```
-6. With this little js example, we can now add a button to our website. Modify your html section, and add a line before `</section>` with this content: `<script src="js/script.js"></script>`
+6. Este ejemplo de JavaScript añade un botón a la página. Modifica el HTML y añade una línea antes de `</section>` con este contenido: `<script src="js/script.js"></script>`
    
-7. Refresh the browser where you have copied the ip address of the vm. You should see something like this
-   ![alt text](.images/image-1.png)
+7. Actualiza la página en el navegador. Deberías ver algo como esto:
+   ![Página web con estilos y botón](.images/image-1.png)
 
-8. Try pressing the button!!
+8. ¡Prueba a pulsar el botón!
 
 
 

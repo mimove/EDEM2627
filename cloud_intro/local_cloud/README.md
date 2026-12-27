@@ -1,31 +1,31 @@
-# EDEM 2026-2027 Big Data and Cloud: Introduction
+# EDEM 2026-2027 Big Data y Cloud: introducción
 
-For the first part of this module, we will simulate cloud computing concepts (IaaS and PaaS) entirely on local machines using **VirtualBox** and an **Ubuntu Server** virtual machine.
+En la primera parte del módulo simularemos conceptos de computación en la nube (IaaS y PaaS) en nuestros equipos, con **VirtualBox** y una máquina virtual **Ubuntu Server**.
 
-## Prerequisites
+## Requisitos previos
 
-### Tools You Will Need:
-1. **VirtualBox**: A virtualization tool to create and manage virtual machines.
-   - **Download Link**: [VirtualBox Download](https://www.virtualbox.org/wiki/Downloads)
-2. **Ubuntu Server ISO**: A lightweight Linux distribution to set up your virtual machines.
-   - **Download Link**: [Ubuntu Server Download](https://ubuntu.com/download/server)
+### Herramientas necesarias:
+1. **VirtualBox**: Herramienta para crear y gestionar máquinas virtuales.
+   - **Descarga**: [Descargar VirtualBox](https://www.virtualbox.org/wiki/Downloads)
+2. **Ubuntu Server ISO**: Distribución ligera de Linux para configurar la máquina virtual.
+   - **Descarga**: [Descargar Ubuntu Server](https://ubuntu.com/download/server)
 
 ---
 
-## Today's Objectives
+## Objetivos de la práctica
 
-### 1. **Simulating IaaS (Infrastructure as a Service):**
-   - Create and configure a virtual machine using VirtualBox.
-   - Install and configure a lightweight Nginx web server.
-   - Manage VM resources (CPU, RAM, and disk).
+### 1. **Simular IaaS (infraestructura como servicio):**
+   - Crear y configurar una máquina virtual con VirtualBox.
+   - Instalar y configurar un servidor web Nginx.
+   - Gestionar los recursos de la máquina virtual (CPU, RAM y disco).
 
-### 2. **Simulating PaaS (Platform as a Service):**
-   - Use **Docker** to containerize a simple Flask application
-   - Build and deploy containers locally to simulate application hosting.
+### 2. **Simular PaaS (plataforma como servicio):**
+   - Usar **Docker** para ejecutar una aplicación Flask sencilla en un contenedor.
+   - Crear y desplegar contenedores localmente para simular el alojamiento de aplicaciones.
 
-## References
-- [VirtualBox Documentation](https://www.virtualbox.org/manual/)
-- [Ubuntu Server Guide](https://ubuntu.com/server/docs)
-- [Docker Documentation](https://docs.docker.com/)
+## Referencias
+- [Documentación de VirtualBox](https://www.virtualbox.org/manual/)
+- [Guía de Ubuntu Server](https://ubuntu.com/server/docs)
+- [Documentación de Docker](https://docs.docker.com/)
 
 
